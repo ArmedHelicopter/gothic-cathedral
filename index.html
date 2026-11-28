@@ -13129,7 +13129,6 @@ function createGothicShellComponent(mats) {
   const fadeElevStone = { "-1": [], 1: [] };
   const fadeElevNavy = { "-1": [], 1: [] };
   const fadeElevGlass = { "-1": [], 1: [] };
-  const fadeAisleWebGeos = { "-1": [], 1: [] };
   const gableFadeGeos = [];
   const gableFadeMeshes = [];
   for (const side of [-1, 1]) {
@@ -13521,7 +13520,7 @@ function createGothicShellComponent(mats) {
       const clamped = Zn.clamp(targetOpacity, 0.06, 1);
       w2.opacity += (clamped - w2.opacity) * damp;
       w2.mat.opacity = w2.opacity;
-      w2.mesh.visible = w2.opacity > 0.1;
+      w2.mesh.visible = w2.opacity > 0.06;
       w2.mat.depthWrite = w2.opacity > 0.55;
     }
   }
@@ -13529,7 +13528,6 @@ function createGothicShellComponent(mats) {
   const _ocAxis = new Ci();
   const _ocS = new Ci();
   const _ocLat = new Ci();
-  const _fadeTmp = new Ci();
   const _fadeDir = new Ci();
   const _fadePos = new Ci();
   function update(dt2, camera, focusTarget) {
@@ -15238,13 +15236,13 @@ function createInteriorCollider() {
 }
 
 // src/camera.js
-var OVERVIEW_POS = new Ci(34.6, 84.4, 107.5);
-var OVERVIEW_TARGET = new Ci(0, 6, 1);
+var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5);
+var OVERVIEW_TARGET = new Ci(0, 6.5, 1);
 var CINEMA_FOV = 24;
 var PHI_MIN = 0.489;
 var PHI_MAX = 1.186;
 var RADIUS_MIN = 10;
-var RADIUS_MAX = 145;
+var RADIUS_MAX = 190;
 var TWEEN_DURATION = 1.15;
 var TOUR_KF = [
   {
@@ -15253,13 +15251,15 @@ var TOUR_KF = [
     stop: { id: "entrance", index: 0, label: "01/06 \xB7 \u5165\u53E3\u4E0E\u87BA\u65CB\u68AF" }
   },
   {
-    pos: [-19, 20.5, 16],
-    att: [-5.6, 1.6, 10.5],
+    // High oblique over the nave from the west side, south of the mezzanine deck
+    // (z < 10.8 so no deck underside crosses the frame)
+    pos: [-24, 16.5, 9.5],
+    att: [-5.6, 1.4, 4.5],
     stop: { id: "nave-left", index: 1, label: "02/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u5DE6\u5217" }
   },
   {
-    pos: [19, 20.5, 16],
-    att: [5.6, 1.6, 10.5],
+    pos: [24, 16.5, 9.5],
+    att: [5.6, 1.4, 4.5],
     stop: { id: "nave-right", index: 2, label: "03/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u53F3\u5217" }
   },
   {
@@ -15364,7 +15364,9 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   }
   const TOUR_STOPS = TOUR_KF.map((k2, idx) => {
     if (!k2.stop) return null;
-    return { ...k2.stop, tStart: idx === 0 ? 0 : idx / (TOUR_KF.length - 1) };
+    const u2 = idx / (TOUR_KF.length - 1);
+    const sampleIdx = Math.min(CURVE_DIVS, Math.max(0, Math.round(u2 * CURVE_DIVS)));
+    return { ...k2.stop, tStart: idx === 0 ? 0 : progressTable[sampleIdx] };
   }).filter(Boolean);
   function getStopForProgress(rawT) {
     let current = TOUR_STOPS[0];
@@ -15514,7 +15516,10 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       domElement.releasePointerCapture?.(e.pointerId);
     }
   }
-  function onKeyDown() {
+  function onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const node = e.target;
+    if (node && node.closest && node.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
     if (stage === "loading" || stage === "materialize") skipToExplore();
     else if (stage === "autoplay") skipTour();
   }
@@ -16485,7 +16490,7 @@ async function init() {
   renderer.toneMappingExposure = 1.04;
   renderer.localClippingEnabled = true;
   const scene = new rc();
-  const camera = new Js(24, window.innerWidth / window.innerHeight, 1, 260);
+  const camera = new Js(24, window.innerWidth / window.innerHeight, 1, 380);
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);
   const { mats } = matFactory;
@@ -16538,6 +16543,13 @@ async function init() {
     renderer.clippingPlanes = m01 < 0.99 ? [scanClipPlane] : [];
     lighting.setMaterializeProgress(0.35 + 0.65 * smooth013(0, 0.85, m01));
   }
+  const FULLY_LIT = { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 };
+  function settleTourLighting() {
+    lastTourLighting = FULLY_LIT;
+    lighting.setMaterializeProgress(1);
+    lighting.setIntroVisuals(FULLY_LIT);
+    postfx.setBloomBoost(0);
+  }
   cameraRig = createCameraController(camera, canvas, collider, {
     onMaterializeStep({ m, scanY }) {
       applyMaterializeVisuals(m, scanY);
@@ -16567,8 +16579,7 @@ async function init() {
         solidWorldGroup.visible = true;
         lighting.setMaterializeProgress(1);
         if (stage === "explore") {
-          postfx.setBloomBoost(0);
-          lighting.setIntroVisuals(lastTourLighting || { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
+          settleTourLighting();
         }
       }
     }
@@ -16647,8 +16658,6 @@ async function init() {
     onStepExhibit: () => {
     },
     onPresetSelect: () => {
-    },
-    onToggleScrollMode: () => {
     },
     onToggleTourPause: () => {
     },
@@ -16905,13 +16914,14 @@ async function init() {
       renderAll();
       return st;
     },
-    goToPreset(presetKey, { hideUi = true } = {}) {
+    // The only remaining preset is the overview; goToOverview snaps to it deterministically.
+    goToOverview({ hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? "true" : "false";
       renderer.clippingPlanes = [];
       wireframeGroup.visible = false;
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1);
-      ui2?.setActivePreset(presetKey);
+      ui2?.setActivePreset("overview");
       cameraRig.enterExplore(true);
       lighting.update(0, 1, camera);
       renderAll();

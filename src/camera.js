@@ -9,14 +9,14 @@ import { smooth01 } from './geo.js';
  * 4) 'explore'   : damped spherical drag-orbit (elevation clamp) + wheel zoom, telephoto fov 24
  */
 
-const OVERVIEW_POS = new THREE.Vector3(34.6, 84.4, 107.5);
-const OVERVIEW_TARGET = new THREE.Vector3(0.0, 6.0, 1.0);
+const OVERVIEW_POS = new THREE.Vector3(80.4, 140.9, 68.5);
+const OVERVIEW_TARGET = new THREE.Vector3(0.0, 6.5, 1.0);
 const CINEMA_FOV = 24;
 
 const PHI_MIN = 0.489; // 62deg elevation cap
 const PHI_MAX = 1.186; // 22deg elevation floor
 const RADIUS_MIN = 10.0;
-const RADIUS_MAX = 145.0;
+const RADIUS_MAX = 190.0;
 const TWEEN_DURATION = 1.15;
 
 // Guided tour stops (pos, look-at target, label) — high oblique telephoto with
@@ -27,11 +27,13 @@ const TOUR_KF = [
     stop: { id: 'entrance', index: 0, label: '01/06 · 入口与螺旋梯' },
   },
   {
-    pos: [-19.0, 20.5, 16.0], att: [-5.6, 1.6, 10.5],
+    // High oblique over the nave from the west side, south of the mezzanine deck
+    // (z < 10.8 so no deck underside crosses the frame)
+    pos: [-24.0, 16.5, 9.5], att: [-5.6, 1.4, 4.5],
     stop: { id: 'nave-left', index: 1, label: '02/06 · 中殿展台 · 左列' },
   },
   {
-    pos: [19.0, 20.5, 16.0], att: [5.6, 1.6, 10.5],
+    pos: [24.0, 16.5, 9.5], att: [5.6, 1.4, 4.5],
     stop: { id: 'nave-right', index: 2, label: '03/06 · 中殿展台 · 右列' },
   },
   {
@@ -150,7 +152,11 @@ export function createCameraController(
 
   const TOUR_STOPS = TOUR_KF.map((k, idx) => {
     if (!k.stop) return null;
-    return { ...k.stop, tStart: idx === 0 ? 0 : idx / (TOUR_KF.length - 1) };
+    const u = idx / (TOUR_KF.length - 1);
+    // Derive the stop's progress from the arc-length/velocity progressTable at its
+    // keyframe so the label matches where the camera actually is on the curve.
+    const sampleIdx = Math.min(CURVE_DIVS, Math.max(0, Math.round(u * CURVE_DIVS)));
+    return { ...k.stop, tStart: idx === 0 ? 0 : progressTable[sampleIdx] };
   }).filter(Boolean);
 
   function getStopForProgress(rawT) {
@@ -322,7 +328,10 @@ function applyOverviewPose(p01 = 1) {
     }
   }
 
-  function onKeyDown() {
+  function onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const node = e.target;
+    if (node && node.closest && node.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
     if (stage === 'loading' || stage === 'materialize') skipToExplore();
     else if (stage === 'autoplay') skipTour();
   }

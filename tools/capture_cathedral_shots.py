@@ -14,9 +14,9 @@ file_url = f'file:///{html_path}?intro=0'
 # organ gallery, veiled painting. All telephoto oblique poses.
 shots = [
     # 1) Overview of the cut-open dollhouse
-    ('01_diorama_overview.png', 'preset', 'overview', True),
-    # 2) Guided-tour stop 中殿展台 · 左列 (west pedestal row from outside the faded wall)
-    ('02_tour_nave_stop.png', 'camera', ([-24.0, 15.5, 19.0], [-5.0, 1.6, 10.0], 24), True),
+    ('01_diorama_overview.png', 'overview', None, True),
+    # 2) Guided-tour stop 中殿展台 · 左列 (high oblique over the nave, west side)
+    ('02_tour_nave_stop.png', 'camera', ([-24.0, 16.5, 9.5], [-5.6, 1.4, 4.5], 24), True),
     # 3) Pedestal close-up with heroine standing beside it
     ('03_pedestal_closeup.png', 'exhibit', 'magpie', False),
     # 4) Organ gallery from the high oblique overview side
@@ -72,8 +72,13 @@ with sync_playwright() as p:
                 f'() => window.__CATHEDRAL_DEBUG__.selectExhibit({arg!r})'
             )
             page.evaluate('() => document.body.dataset.hideUi = "false"')
+            # wait until the heroine has finished walking beside the exhibit
+            page.wait_for_function(
+                '() => window.__CATHEDRAL_DEBUG__.getHeroineState().walking === false',
+                timeout=25000,
+            )
         else:
-            page.evaluate(f"() => window.__CATHEDRAL_DEBUG__.goToPreset('{arg}', {{ hideUi: {hide_js} }})")
+            page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.goToOverview({{ hideUi: {hide_js} }})')
         time.sleep(2.6)
         out_path = os.path.join(out_dir, fname)
         page.screenshot(path=out_path)

@@ -94,7 +94,7 @@ async function init() {
   renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 1.0, 260);
+  const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 1.0, 380);
 
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);
@@ -159,6 +159,15 @@ async function init() {
     lighting.setMaterializeProgress(0.35 + 0.65 * smooth01(0.0, 0.85, m01));
   }
 
+  const FULLY_LIT = { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 };
+
+  function settleTourLighting() {
+    lastTourLighting = FULLY_LIT;
+    lighting.setMaterializeProgress(1.0);
+    lighting.setIntroVisuals(FULLY_LIT);
+    postfx.setBloomBoost(0.0);
+  }
+
   cameraRig = createCameraController(camera, canvas, collider, {
     onMaterializeStep({ m, scanY }) {
       applyMaterializeVisuals(m, scanY);
@@ -189,8 +198,8 @@ async function init() {
         solidWorldGroup.visible = true;
         lighting.setMaterializeProgress(1.0);
         if (stage === 'explore') {
-          postfx.setBloomBoost(0.0);
-          lighting.setIntroVisuals(lastTourLighting || { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
+          // Every tour exit (skip, drag-interrupt, completion) settles fully lit
+          settleTourLighting();
         }
       }
     },
@@ -276,7 +285,6 @@ async function init() {
     onSelectExhibit: () => {},
     onStepExhibit: () => {},
     onPresetSelect: () => {},
-    onToggleScrollMode: () => {},
     onToggleTourPause: () => {},
     onSkipTour: () => {},
     onReplayTour: () => {},
@@ -555,13 +563,14 @@ async function init() {
       renderAll();
       return st;
     },
-    goToPreset(presetKey, { hideUi = true } = {}) {
+    // The only remaining preset is the overview; goToOverview snaps to it deterministically.
+    goToOverview({ hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? 'true' : 'false';
       renderer.clippingPlanes = [];
       wireframeGroup.visible = false;
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1.0);
-      ui?.setActivePreset(presetKey);
+      ui?.setActivePreset('overview');
       cameraRig.enterExplore(true);
       lighting.update(0, 1.0, camera);
       renderAll();
