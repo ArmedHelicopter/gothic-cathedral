@@ -226,6 +226,7 @@ export function createGothicShellComponent(mats) {
   const fadeElevGlass = { '-1': [], 1: [] };
   const fadeAisleWebGeos = { '-1': [], 1: [] };
   const gableFadeGeos = [];
+  const gableFadeMeshes = [];
 
   for (const side of [-1, 1]) {
     for (const z of BAY_ZS) {
@@ -474,26 +475,43 @@ export function createGothicShellComponent(mats) {
     }
   }
 
+  // South gable: KEPT WHOLE (full gable outline + rose window) as the axis-end backdrop;
+  // only roofs and vault webs are removed above the cut plane. It view-fades like other
+  // near walls when the camera is on the south outside.
   const south = new THREE.Shape();
-  // Dollhouse cutaway: clip the gable outline to the cut plane (rose window glass removed with the roof)
   south.moveTo(-WALL_X, 0);
-  south.lineTo(-WALL_X, CUT_Y);
-  south.lineTo(0, CUT_Y);
-  south.lineTo(WALL_X, CUT_Y);
   south.lineTo(WALL_X, 0);
+  south.lineTo(WALL_X, 19.6);
+  south.lineTo(0, 24.95);
+  south.lineTo(-WALL_X, 19.6);
   south.closePath();
-  for (const cx of [-7.0, 7.0]) {
-    // lancet windows top out at 5.8+10.0=15.8 < CUT_Y so they survive the cut
-    const hole = pointedShape(cx, 5.8, 2.2, 10.0);
-    if (hole.getPoints(8).every((p) => p.y < CUT_Y - 0.2)) south.holes.push(hole);
-  }
+  const roseHole = new THREE.Path();
+  roseHole.absarc(0, 17.6, 3.35, 0, Math.PI * 2, true);
+  south.holes.push(roseHole);
+  for (const cx of [-7.0, 7.0]) south.holes.push(pointedShape(cx, 5.8, 2.2, 10.0));
   const southGeo = new THREE.ExtrudeGeometry(south, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
   southGeo.translate(0, 0, Z_SOUTH - 0.50);
   applyWorldPlanarUVs(southGeo, 0.30, 0.30);
   gableFadeGeos.push({ geos: [southGeo], outwardZ: 1, z: Z_SOUTH - 0.5 });
-  // Rose window is above the cutaway plane: removed with the roof. Its gallery glow moves to
-  // the cut gable edge as a slim gold cornice marking where the rose used to crown the wall.
-  box(goldGeos, 9.0, 0.16, 0.92, 0, CUT_Y - 0.10, Z_SOUTH - 0.44);
+  // Rose window glass + tracery restored as the sanctuary backdrop (fades with the gable)
+  const roseGlassMat = mats.roseGlassMat.clone();
+  const roseGlass = new THREE.Mesh(new THREE.CircleGeometry(3.38, 64), roseGlassMat);
+  roseGlass.rotation.y = Math.PI;
+  roseGlass.position.set(0, 17.6, Z_SOUTH - 0.08);
+  group.add(roseGlass);
+  gableFadeMeshes.push({ mesh: roseGlass, outwardZ: 1 });
+  wireGeos.push(new THREE.CircleGeometry(3.38, 32).rotateY(Math.PI).translate(0, 17.6, Z_SOUTH - 0.08));
+  const roseRing = new THREE.TorusGeometry(3.46, 0.22, 8, 64);
+  roseRing.translate(0, 17.6, Z_SOUTH - 0.40);
+  ribGeos.push(roseRing);
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i / 16) * Math.PI * 2;
+    tube(ribGeos, [
+      [Math.cos(a) * 0.42, 17.6 + Math.sin(a) * 0.42, Z_SOUTH - 0.43],
+      [Math.cos(a) * 1.75, 17.6 + Math.sin(a) * 1.75, Z_SOUTH - 0.43],
+      [Math.cos(a) * 3.34, 17.6 + Math.sin(a) * 3.34, Z_SOUTH - 0.43],
+    ], i % 4 === 0 ? 0.09 : 0.05, 8, 5);
+  }
   for (const cx of [-7, 7]) {
     const glassGeo = new THREE.ShapeGeometry(pointedShape(cx, 5.8, 2.2, 10.0), 20);
     glassGeo.translate(0, 0, Z_SOUTH - 0.10);
@@ -669,6 +687,9 @@ export function createGothicShellComponent(mats) {
   // Gable end walls (fade when the high camera is outside on their side)
   for (const gable of gableFadeGeos) {
     addFadeWall(gable.geos, mats.whiteMarbleMat, new THREE.Vector3(0, 0, gable.outwardZ), 0, gable.z, true);
+  }
+  for (const gableMesh of gableFadeMeshes) {
+    registerFadeObject(gableMesh.mesh, gableMesh.mesh.material, new THREE.Vector3(0, 0, gableMesh.outwardZ), 0, Z_SOUTH - 0.5, true);
   }
 
   for (const geos of allStatic) wireGeos.push(...geos);

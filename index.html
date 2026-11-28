@@ -13164,6 +13164,7 @@ function createGothicShellComponent(mats) {
   const fadeElevGlass = { "-1": [], 1: [] };
   const fadeAisleWebGeos = { "-1": [], 1: [] };
   const gableFadeGeos = [];
+  const gableFadeMeshes = [];
   for (const side of [-1, 1]) {
     for (const z2 of BAY_ZS) {
       const x = side * PIER_X;
@@ -13422,20 +13423,37 @@ function createGothicShellComponent(mats) {
   }
   const south = new Su();
   south.moveTo(-WALL_X, 0);
-  south.lineTo(-WALL_X, CUT_Y);
-  south.lineTo(0, CUT_Y);
-  south.lineTo(WALL_X, CUT_Y);
   south.lineTo(WALL_X, 0);
+  south.lineTo(WALL_X, 19.6);
+  south.lineTo(0, 24.95);
+  south.lineTo(-WALL_X, 19.6);
   south.closePath();
-  for (const cx of [-7, 7]) {
-    const hole = pointedShape(cx, 5.8, 2.2, 10);
-    if (hole.getPoints(8).every((p2) => p2.y < CUT_Y - 0.2)) south.holes.push(hole);
-  }
+  const roseHole = new cu();
+  roseHole.absarc(0, 17.6, 3.35, 0, Math.PI * 2, true);
+  south.holes.push(roseHole);
+  for (const cx of [-7, 7]) south.holes.push(pointedShape(cx, 5.8, 2.2, 10));
   const southGeo = new Ku(south, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
   southGeo.translate(0, 0, Z_SOUTH - 0.5);
   applyWorldPlanarUVs(southGeo, 0.3, 0.3);
   gableFadeGeos.push({ geos: [southGeo], outwardZ: 1, z: Z_SOUTH - 0.5 });
-  box(goldGeos, 9, 0.16, 0.92, 0, CUT_Y - 0.1, Z_SOUTH - 0.44);
+  const roseGlassMat = mats.roseGlassMat.clone();
+  const roseGlass = new Bs(new du(3.38, 64), roseGlassMat);
+  roseGlass.rotation.y = Math.PI;
+  roseGlass.position.set(0, 17.6, Z_SOUTH - 0.08);
+  group.add(roseGlass);
+  gableFadeMeshes.push({ mesh: roseGlass, outwardZ: 1 });
+  wireGeos.push(new du(3.38, 32).rotateY(Math.PI).translate(0, 17.6, Z_SOUTH - 0.08));
+  const roseRing = new sd(3.46, 0.22, 8, 64);
+  roseRing.translate(0, 17.6, Z_SOUTH - 0.4);
+  ribGeos.push(roseRing);
+  for (let i = 0; i < 16; i += 1) {
+    const a = i / 16 * Math.PI * 2;
+    tube(ribGeos, [
+      [Math.cos(a) * 0.42, 17.6 + Math.sin(a) * 0.42, Z_SOUTH - 0.43],
+      [Math.cos(a) * 1.75, 17.6 + Math.sin(a) * 1.75, Z_SOUTH - 0.43],
+      [Math.cos(a) * 3.34, 17.6 + Math.sin(a) * 3.34, Z_SOUTH - 0.43]
+    ], i % 4 === 0 ? 0.09 : 0.05, 8, 5);
+  }
   for (const cx of [-7, 7]) {
     const glassGeo = new nd(pointedShape(cx, 5.8, 2.2, 10), 20);
     glassGeo.translate(0, 0, Z_SOUTH - 0.1);
@@ -13587,6 +13605,9 @@ function createGothicShellComponent(mats) {
   }
   for (const gable of gableFadeGeos) {
     addFadeWall(gable.geos, mats.whiteMarbleMat, new Ci(0, 0, gable.outwardZ), 0, gable.z, true);
+  }
+  for (const gableMesh of gableFadeMeshes) {
+    registerFadeObject(gableMesh.mesh, gableMesh.mesh.material, new Ci(0, 0, gableMesh.outwardZ), 0, Z_SOUTH - 0.5, true);
   }
   for (const geos of allStatic) wireGeos.push(...geos);
   const wireGeo = buildOrderedWireframe(mergeClean(wireGeos), 31, 0, 25, 0.24, 1);
