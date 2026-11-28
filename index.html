@@ -16117,6 +16117,7 @@ function createHeroine() {
   contactAoMesh.position.y = 0.03;
   group.add(contactAoMesh);
   const _toTarget = new Ci();
+  const _prevPos = new Ci();
   const moveState = { zone: "ground", footY: 0, stairTheta: 0.24 * Math.PI };
   const simPos = new Ci(0, 0, 24);
   const walkTarget = new Ci(0, 0, 24);
@@ -16124,6 +16125,7 @@ function createHeroine() {
   let walking = false;
   let facingRight = true;
   let collider = null;
+  let stuckTime = 0;
   function setCollider(c2) {
     collider = c2;
   }
@@ -16159,12 +16161,14 @@ function createHeroine() {
       rigBillboard.rotation.y = Math.atan2(dx, dz);
     }
     if (walking && hasTarget) {
+      _prevPos.copy(simPos);
       _toTarget.set(walkTarget.x - simPos.x, 0, walkTarget.z - simPos.z);
       const dist = Math.hypot(_toTarget.x, _toTarget.z);
       if (dist < 0.08) {
         simPos.x = walkTarget.x;
         simPos.z = walkTarget.z;
         walking = false;
+        stuckTime = 0;
       } else {
         const step = Math.min(WALK_SPEED * dt2, dist);
         _toTarget.x /= dist || 1;
@@ -16179,13 +16183,23 @@ function createHeroine() {
           const rz = -cdx / len;
           facingRight = _toTarget.x * rx + _toTarget.z * rz >= 0;
         }
+        if (collider) {
+          collider.resolvePosition(simPos, moveState);
+        }
+        const progress = Math.hypot(simPos.x - _prevPos.x, simPos.z - _prevPos.z);
+        if (progress < step * 0.25) {
+          stuckTime += dt2;
+          if (stuckTime > 1.2) {
+            walking = false;
+            stuckTime = 0;
+          }
+        } else {
+          stuckTime = 0;
+        }
       }
-      if (collider) {
-        const before = simPos.y;
-        collider.resolvePosition(simPos, moveState);
-        simPos.y = moveState.footY;
-        if (before === simPos.y) simPos.y = moveState.footY;
-      }
+      simPos.y = moveState.footY;
+    } else if (collider) {
+      simPos.y = moveState.footY;
     }
     group.position.set(simPos.x, simPos.y, simPos.z);
     if (walking) {

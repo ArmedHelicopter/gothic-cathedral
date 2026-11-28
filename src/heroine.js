@@ -384,6 +384,7 @@ export function createHeroine() {
 
   // ---- walk state ----
   const _toTarget = new THREE.Vector3();
+  const _prevPos = new THREE.Vector3();
   const moveState = { zone: 'ground', footY: 0.0, stairTheta: 0.24 * Math.PI };
   const simPos = new THREE.Vector3(0.0, 0.0, 24.0); // start at the entrance apron
   const walkTarget = new THREE.Vector3(0.0, 0.0, 24.0);
@@ -391,6 +392,7 @@ export function createHeroine() {
   let walking = false;
   let facingRight = true;
   let collider = null;
+  let stuckTime = 0.0;
 
   function setCollider(c) {
     collider = c;
@@ -433,12 +435,14 @@ export function createHeroine() {
     }
 
     if (walking && hasTarget) {
+      _prevPos.copy(simPos);
       _toTarget.set(walkTarget.x - simPos.x, 0, walkTarget.z - simPos.z);
       const dist = Math.hypot(_toTarget.x, _toTarget.z);
       if (dist < 0.08) {
         simPos.x = walkTarget.x;
         simPos.z = walkTarget.z;
         walking = false;
+        stuckTime = 0;
       } else {
         const step = Math.min(WALK_SPEED * dt, dist);
         _toTarget.x /= dist || 1;
@@ -454,14 +458,25 @@ export function createHeroine() {
           const rz = -cdx / len;
           facingRight = (_toTarget.x * rx + _toTarget.z * rz) >= 0;
         }
+        if (collider) {
+          collider.resolvePosition(simPos, moveState);
+        }
+        // Give up when pinned against an obstacle (no real progress for ~1.2s)
+        const progress = Math.hypot(simPos.x - _prevPos.x, simPos.z - _prevPos.z);
+        if (progress < step * 0.25) {
+          stuckTime += dt;
+          if (stuckTime > 1.2) {
+            walking = false;
+            stuckTime = 0;
+          }
+        } else {
+          stuckTime = 0;
+        }
       }
-      if (collider) {
-        const before = simPos.y;
-        collider.resolvePosition(simPos, moveState);
-        simPos.y = moveState.footY;
-        if (before === simPos.y) simPos.y = moveState.footY;
-        // if pushed far off the target line, re-aim remaining travel each frame
-      }
+      simPos.y = moveState.footY;
+    } else if (collider) {
+      // Idle: settle to the ground height under current zone
+      simPos.y = moveState.footY;
     }
 
     group.position.set(simPos.x, simPos.y, simPos.z);
@@ -475,9 +490,6 @@ export function createHeroine() {
       const step = Math.floor((elapsed * 1000) / IDLE_FRAME_MS);
       showFrame((step % 6 === 5) ? 1 : 0);
     }
-  }
-    // keep pose var referenced (frame identity encodes it)
-    void phase;
   }
 
   showFrame(0);
