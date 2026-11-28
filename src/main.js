@@ -13,6 +13,7 @@ import { createLightingComponent } from './lighting.js';
 import { createCathedralPostFX } from './postfx.js';
 import { createInteriorCollider } from './collision.js';
 import { createCameraController } from './camera.js';
+import { createHeroine } from './heroine.js';
 import { createUIController } from './ui.js';
 
 function showFallback() {
@@ -26,6 +27,44 @@ const smooth01 = (e0, e1, v) => {
 };
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+// Tour beat for cathedral lighting: chandeliers ignite near->far, painting beam late in the tour
+function lightingForTourProgress(p) {
+  return {
+    ambient: 0.15 + 0.85 * smooth01(0.02, 0.30, p),
+    lamps: [
+      smooth01(0.10, 0.34, p),
+      smooth01(0.20, 0.44, p),
+      smooth01(0.30, 0.54, p),
+      smooth01(0.40, 0.64, p),
+    ],
+    corona: smooth01(0.44, 0.68, p),
+    pools: smooth01(0.14, 0.60, p),
+    painting: smooth01(0.70, 0.94, p),
+  };
+}
+
+// Oblique telephoto close-up poses for exhibits (diorama style: high, off-axis, framed)
+function exhibitDioramaPose(id) {
+  if (id === CENTERPIECE.id) {
+    return {
+      camPos: [10.5, 6.8, -13.2],
+      camTarget: [0.0, 4.6, -20.5],
+      stand: [2.6, 0, -14.6],
+    };
+  }
+  const proj = PROJECTS.find((p) => p.id === id);
+  if (!proj) return null;
+  const sign = proj.side === 'left' ? -1 : 1;
+  const px = sign * 5.6;
+  const pz = proj.bayZ;
+  const approach = Math.sign(pz - 20) || -1;
+  return {
+    camPos: [-sign * 6.4, 5.4, pz + approach * 6.8],
+    camTarget: [px, 1.5, pz],
+    stand: [-sign * 4.1, 0, pz + approach * 1.9],
+  };
+}
 
 async function init() {
   const canvas = document.getElementById('cathedral-canvas');
@@ -55,7 +94,7 @@ async function init() {
   renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.12, 180);
+  const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 0.35, 220);
 
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);
@@ -72,15 +111,16 @@ async function init() {
   solidWorldGroup.visible = false;
   scene.add(wireframeGroup, solidWorldGroup);
 
-  // Horizontal world clipping plane for the top-down Wireframe -> Solid Marble scan wave (keeps p.y >= scanY)
+  // Horizontal world clipping plane for the top-down Wireframe -> Solid Marble scan wave
   const scanClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -30.0);
 
   let ui = null;
   let cameraRig = null;
-  let scrollTourMode = false;
   let activeExhibitId = null;
   let hoveredExhibitId = null;
   let realLoadProgress = 0.0;
+  let heroine = null;
+  let lastTourLighting = null;
 
   let foundation = null;
   let gothicShell = null;
@@ -99,6 +139,7 @@ async function init() {
     mats.wireframeLineMat.uniforms.uScanY.value = 30.0;
     mats.wireframeLineMat.uniforms.uWireProgress.value = smooth01(0.0, 0.96, p);
     mats.wireframeLineMat.uniforms.uWireOpacity.value = 1.0;
+    lighting.setIntroVisuals({ ambient: 0.62, lamps: [0, 0, 0, 0], corona: 0, pools: 0, painting: 0 });
 
     ui?.setLoadProgress(p);
     cameraRig?.setLoadingProgress(p);
@@ -121,12 +162,15 @@ async function init() {
     onMaterializeStep({ m, scanY }) {
       applyMaterializeVisuals(m, scanY);
     },
-    onDiveStep({ motionBlur }) {
-      postfx.setMotionBlur(motionBlur || 0);
-    },
-    onIntroStep(introState) {
-      lighting.setIntroVisuals(introState);
-      postfx.setBloomBoost(introState.bloomBoost || 0);
+    onTourStep(info) {
+      if (!info) return;
+      ui?.updateTour(info);
+      // Cathedral beats: chandelier ignition (near->far), painting gold beam late in the tour
+      const lights = lightingForTourProgress(info.progress);
+      lighting.setIntroVisuals(lights);
+      lighting.setMaterializeProgress(1.0);
+      lastTourLighting = lights;
+      postfx.setBloomBoost(0.08 * smooth01(0.08, 0.5, info.progress));
     },
     onStageChange(stage) {
       ui?.setStage(stage);
@@ -144,9 +188,8 @@ async function init() {
         solidWorldGroup.visible = true;
         lighting.setMaterializeProgress(1.0);
         if (stage === 'explore') {
-          postfx.setMotionBlur(0.0);
           postfx.setBloomBoost(0.0);
-          lighting.setIntroVisuals({ ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
+          lighting.setIntroVisuals(lastTourLighting || { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
         }
       }
     },
@@ -214,21 +257,31 @@ async function init() {
     const elapsed = now * 0.001;
 
     cameraRig.update(dt);
+    heroine?.update(dt, elapsed, camera);
     veiledPainting?.update(dt, elapsed);
     pedestals?.update(dt, elapsed);
     chandeliers?.update(dt, elapsed, camera);
     organ?.update(dt, elapsed);
+    gothicShell?.update(dt, camera);
     lighting.update(dt, elapsed, camera);
 
     renderAll();
   }
   requestAnimationFrame(animate);
 
-  const earlyUI = createUIController({ pinAnchors: {} });
+  const earlyUI = createUIController({
+    pinAnchors: {},
+    onSelectExhibit: () => {},
+    onStepExhibit: () => {},
+    onPresetSelect: () => {},
+    onToggleScrollMode: () => {},
+    onToggleTourPause: () => {},
+    onSkipTour: () => {},
+    onReplayTour: () => {},
+  });
   ui = earlyUI;
   applyLoadingVisuals(0.0);
 
-  // Task 0 builds Spiral Staircase wireframe IMMEDIATELY so blueprint linework draws from frame 1!
   const loadTasks = [
     {
       weight: 10,
@@ -302,11 +355,20 @@ async function init() {
       },
     },
     {
-      weight: 10,
+      weight: 6,
+      run: () => {
+        heroine = createHeroine();
+        heroine.setCollider(collider);
+        heroine.placeAt(0.0, 24.5, true);
+        solidWorldGroup.add(heroine.group);
+      },
+    },
+    {
+      weight: 6,
       run: () => {
         lighting.setMaterializeProgress(1.0);
         solidWorldGroup.visible = true;
-        // Pre-compile both clipping-plane materialize shaders and bake static shadows inside Task 10!
+        // Pre-compile both clipping-plane materialize shaders and bake static shadows
         scanClipPlane.constant = -8.0;
         renderer.clippingPlanes = [scanClipPlane];
         renderer.compile(scene, camera);
@@ -329,7 +391,7 @@ async function init() {
     const pct = doneWeight / totalWeight;
     applyLoadingVisuals(pct);
     renderAll();
-    // 3 frames per real resource batch lets the architectural wireframe sweep clearly across the screen
+    // 3 frames per real resource batch lets the architectural wireframe sweep clearly
     await nextFrame();
     await nextFrame();
     await nextFrame();
@@ -346,6 +408,7 @@ async function init() {
     lighting,
     postfx,
     collider,
+    heroine,
   };
 
   const exhibitOrder = [CENTERPIECE.id, ...PROJECTS.map((p) => p.id)];
@@ -358,13 +421,11 @@ async function init() {
       return;
     }
     ui?.showExhibit(id);
-    if (id === CENTERPIECE.id) {
-      ui?.setActivePreset('masterpiece');
-      cameraRig.focusPose(CENTERPIECE.camPos, CENTERPIECE.camTarget, false, 42, 'ground', 1.65);
-    } else {
-      ui?.setActivePreset(null);
-      const pose = pedestals.getExhibitFocusPose(id);
-      if (pose) cameraRig.focusPose(pose.camPos, pose.camTarget, false, 40, 'ground', 1.65);
+    // Diorama close-up: oblique telephoto ease + heroine walks to stand beside the exhibit
+    const pose = exhibitDioramaPose(id);
+    if (pose) {
+      cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
+      heroine?.walkTo(pose.stand[0], pose.stand[2]);
     }
   }
 
@@ -390,44 +451,42 @@ async function init() {
       activeExhibitId = null;
       pedestals.setActiveExhibit(null, hoveredExhibitId);
       ui?.setActivePreset(presetKey);
-      cameraRig.goToPreset(presetKey, false);
+      if (presetKey === 'overview') {
+        cameraRig.enterExplore(false);
+      }
     },
-    onToggleScrollMode: () => {
-      scrollTourMode = !scrollTourMode;
-      ui?.syncScrollMode(scrollTourMode);
+    onToggleTourPause: () => {
+      const st = cameraRig.getTourState();
+      cameraRig.pauseTour(!st.paused);
     },
-    onReplayDive: () => {
+    onSkipTour: () => {
+      cameraRig.skipTour();
+    },
+    onReplayTour: () => {
       activeExhibitId = null;
       pedestals.setActiveExhibit(null, null);
-      ui?.setActivePreset('sovereign');
-      cameraRig.startMaterializeAndDive();
+      ui?.closeExhibit();
+      lastTourLighting = null;
+      cameraRig.startMaterialize();
     },
   });
-  ui.setActivePreset('sovereign');
 
-  let lastWheelStep = 0;
   window.addEventListener(
     'wheel',
     (e) => {
       const insideCard = e.target && e.target.closest && e.target.closest('#exhibit-card');
       if (insideCard) return;
       e.preventDefault();
-      if (scrollTourMode && cameraRig.getStage() === 'explore') {
-        const now = performance.now();
-        if (now - lastWheelStep > 280 && Math.abs(e.deltaY) > 6) {
-          lastWheelStep = now;
-          stepExhibit(e.deltaY > 0 ? 1 : -1);
-        }
-      } else {
-        cameraRig.zoomBy(e.deltaY);
-      }
+      cameraRig.zoomBy(e.deltaY);
     },
     { passive: false }
   );
 
+  // ---- picking: pedestal / painting click, else floor walk ----
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const interactiveMeshes = [...pedestals.hitMeshes, veiledPainting.hitMesh];
+  const floorMeshes = [foundation.group];
 
   canvas.addEventListener('pointermove', (e) => {
     if (cameraRig.getStage() !== 'explore') return;
@@ -450,6 +509,16 @@ async function init() {
     const hits = raycaster.intersectObjects(interactiveMeshes, false);
     if (hits.length > 0) {
       selectExhibit(hits[0].object.userData.exhibitId);
+      return;
+    }
+    // Click the floor -> the heroine walks there (diorama click-to-walk)
+    const floorHits = raycaster.intersectObjects(floorMeshes, true);
+    for (let i = 0; i < floorHits.length; i += 1) {
+      const h = floorHits[i];
+      if (!h.object || h.object.name === 'floorMirror') continue;
+      if (!h.face || h.face.normal.y < 0.5) continue;
+      heroine?.walkTo(h.point.x, h.point.z);
+      return;
     }
   });
 
@@ -457,10 +526,11 @@ async function init() {
   window.__CATHEDRAL_READY__ = true;
 
   if (params.get('intro') === '0') {
-    cameraRig.finishDiveToExplore();
+    cameraRig.enterExplore(true);
+    lighting.setIntroVisuals({ ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
   } else {
-    // 100% Loaded -> materialization wave, vault reveal and sequential candle ignition.
-    cameraRig.startMaterializeAndDive();
+    // 100% loaded -> gold scan materialization from the high overview, then guided tour
+    cameraRig.startMaterialize();
   }
 
   window.__CATHEDRAL_DEBUG__ = {
@@ -476,15 +546,12 @@ async function init() {
       lighting.update(0, 1.0, camera);
       renderAll();
     },
-    setDiveTime(sec, { hideUi = true } = {}) {
+    seekTour(progress01, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? 'true' : 'false';
-      renderer.clippingPlanes = [];
-      wireframeGroup.visible = false;
-      solidWorldGroup.visible = true;
-      lighting.setMaterializeProgress(1.0);
-      cameraRig.setDiveTime(sec);
+      const st = cameraRig.seekTour(progress01);
       lighting.update(0, 1.0, camera);
       renderAll();
+      return st;
     },
     goToPreset(presetKey, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? 'true' : 'false';
@@ -493,28 +560,34 @@ async function init() {
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1.0);
       ui?.setActivePreset(presetKey);
-      cameraRig.goToPreset(presetKey, true);
+      cameraRig.enterExplore(true);
       lighting.update(0, 1.0, camera);
       renderAll();
     },
-    setCamera(posArr, targetArr, { hideUi = true, fov = 44 } = {}) {
+    setCamera(posArr, targetArr, { hideUi = true, fov = 24 } = {}) {
       document.body.dataset.hideUi = hideUi ? 'true' : 'false';
       renderer.clippingPlanes = [];
       wireframeGroup.visible = false;
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1.0);
-      cameraRig.focusPose(posArr, targetArr, true, fov, posArr[1] > 8.5 ? 'mezzanine' : 'ground', 1.65);
+      cameraRig.focusPose(posArr, targetArr, true, fov);
+      heroine?.update(0, 1.0, camera);
       lighting.update(0, 1.0, camera);
       renderAll();
     },
     selectExhibit,
+    getHeroineState() {
+      if (!heroine) return null;
+      const p = new THREE.Vector3();
+      heroine.getPosition(p);
+      return { walking: heroine.isWalking(), position: p.toArray().map((n) => +n.toFixed(3)) };
+    },
     getCameraState() {
       return {
         stage: cameraRig.getStage(),
-        zone: cameraRig.getMoveZone(),
+        tour: cameraRig.getTourState(),
         loadProgress: +realLoadProgress.toFixed(3),
         position: camera.position.toArray().map((n) => +n.toFixed(3)),
-        rotation: [camera.rotation.x, camera.rotation.y, camera.rotation.z].map((n) => +n.toFixed(3)),
         fov: +camera.fov.toFixed(1),
       };
     },

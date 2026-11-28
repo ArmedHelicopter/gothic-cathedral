@@ -82,22 +82,28 @@ html_out = f"""<!doctype html>
       <header class="hud-topbar">
         <div class="brand-pill">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span class="brand-title">未竟圣殿 · Sanctuary Museum</span>
+          <span class="brand-title">未竟圣殿 · Sanctuary Diorama</span>
           <span class="brand-sub">@ArmedHelicopter</span>
         </div>
         <div class="hud-actions">
           <a id="btn-home" class="pill-btn" href="https://armedhelicopter.github.io/">← 珞珈主页</a>
-          <button type="button" id="btn-preset-sovereign" class="pill-btn is-active">晋见主位</button>
-          <button type="button" id="btn-preset-masterpiece" class="pill-btn">主画近景</button>
-          <button type="button" id="btn-preset-mezzanine" class="pill-btn">二楼俯瞰</button>
-          <button type="button" id="btn-preset-stainedglass" class="pill-btn">花窗光影</button>
-          <button type="button" id="btn-preset-spiral" class="pill-btn">螺旋阶梯</button>
-          <button type="button" id="btn-scroll-mode" class="pill-btn">滚轮 · 视野缩放</button>
-          <button type="button" id="btn-replay-dive" class="pill-btn">重播开场俯冲</button>
+          <button type="button" id="btn-preset-overview" class="pill-btn is-active">全景俯瞰</button>
+          <button type="button" id="btn-replay-tour" class="pill-btn">重播开场巡游</button>
         </div>
       </header>
 
       <div id="pins-layer" class="pins-layer" aria-label="开源项目展品标签"></div>
+
+      <div id="tour-bar" class="tour-bar" role="region" aria-label="自动巡游控制">
+        <span class="tour-stop-label" id="tour-stop-label">巡游 · 蓝图显现</span>
+        <div class="tour-track">
+          <div id="tour-progress-fill" class="tour-progress-fill"></div>
+        </div>
+        <div class="tour-actions">
+          <button type="button" id="tour-pause-btn" class="tour-btn">暂停</button>
+          <button type="button" id="tour-skip-btn" class="tour-btn tour-btn-primary">跳过巡游</button>
+        </div>
+      </div>
 
       <aside id="exhibit-card" class="exhibit-card" aria-hidden="true" role="region" aria-label="展品详情">
         <div class="card-head">
@@ -120,7 +126,7 @@ html_out = f"""<!doctype html>
         </div>
       </aside>
 
-      <div class="controls-hint">WASD / 方向键漫游 · 沿南侧螺旋阶梯可登二楼 · 拖拽环视</div>
+      <div class="controls-hint">拖拽环绕视角 · 滚轮缩放 · 点击地面让导览少女走过去 · 点击展台看特写</div>
       <nav id="exhibit-dock" class="exhibit-dock" aria-label="展品快速导航"></nav>
     </div>
 
@@ -135,11 +141,13 @@ html_out = f"""<!doctype html>
       Independent Modular Components (window.__CATHEDRAL_COMPONENTS__):
       - src/spiralStaircase.js : Axial Carrara marble spiral staircase & open central well
       - src/foundation.js      : Enclosed marble sanctuary floor, dais carpet & 2nd-floor mezzanine
-      - src/gothicShell.js     : 24.5m enclosed gothic nave, ribbed vaults & deep-navy stained glass
+      - src/gothicShell.js     : Dollhouse-cut gothic nave, stub ribs & view-faded outer walls
       - src/veiledPainting.js  : Sovereign dais A-frame easel & draped unfinished masterpiece
       - src/pedestals.js       : 10 flanking Carrara columns, crystal cloches & 3D project icons
+      - src/heroine.js         : Pixel chibi diorama guide (click-to-walk billboard)
       - src/lighting.js        : Cold deep-navy morning sun rays & isolated warm-gold sovereign beam
-      - src/postfx.js          : HDR bloom, NaN-safe toning & radial FPV dive motion blur
+      - src/postfx.js          : HD-2D tilt-shift DOF, HDR bloom, NaN-safe toning
+      - src/camera.js          : Telephoto diorama orbit + guided landmark tour
       - src/collision.js       : Airtight enclosed bounds, obstacles & spiral staircase collider
     -->
     <script type="module">

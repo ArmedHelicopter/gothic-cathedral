@@ -110,6 +110,7 @@ export function createFoundationComponent(mats) {
   });
   const mirrorGeo = new THREE.PlaneGeometry(26.0, 52.0);
   const mirrorMesh = new THREE.Mesh(mirrorGeo, mirrorMat);
+  mirrorMesh.name = 'floorMirror';
   mirrorMesh.rotation.x = -Math.PI / 2;
   mirrorMesh.position.set(0, 0.012, 1.2);
   mirrorMesh.renderOrder = 1;

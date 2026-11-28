@@ -115,10 +115,9 @@ body[data-hide-ui='true'] #cathedral-hud {
   transition: width 0.08s linear;
 }
 
-/* Stage 1 & Stage 2: instant hard hide so zero HUD bleeds over wireframe loading, materialization wave, or FPV dive! */
+/* Stage 1 & Stage 2: instant hard hide so zero HUD bleeds over wireframe loading, materialization, or tour! */
 body[data-stage='loading'] #cathedral-hud,
-body[data-stage='materialize'] #cathedral-hud,
-body[data-stage='dive'] #cathedral-hud {
+body[data-stage='materialize'] #cathedral-hud {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -137,6 +136,11 @@ body[data-stage='dive'] #cathedral-hud {
 }
 
 body[data-stage='explore'] #cathedral-hud {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+body[data-stage='autoplay'] #cathedral-hud {
   opacity: 1;
   transform: translateY(0);
 }
@@ -488,6 +492,100 @@ body[data-stage='explore'] #cathedral-hud {
   opacity: 0.78;
 }
 
+/* Guided Tour Bar (homepage autoplay pattern, cathedral navy/ivory/pale-gold) */
+.tour-bar {
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%) translateY(14px);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 10px 7px 16px;
+  background: rgba(6, 12, 28, 0.86);
+  border: 1px solid rgba(214, 228, 255, 0.30);
+  border-radius: 999px;
+  box-shadow: 0 10px 34px rgba(2, 6, 18, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  max-width: calc(100vw - 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-bar.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.tour-stop-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-white);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.tour-track {
+  width: 110px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(140, 178, 245, 0.18);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tour-progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4b84e8, #edf4ff);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.tour-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tour-btn {
+  appearance: none;
+  border: 1px solid rgba(214, 228, 255, 0.28);
+  background: rgba(22, 42, 86, 0.55);
+  color: var(--ink-white);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.tour-btn:hover {
+  border-color: rgba(233, 215, 160, 0.7);
+  background: rgba(44, 82, 152, 0.72);
+}
+
+.tour-btn-primary {
+  border-color: transparent;
+  background: #f2f5fc;
+  color: #081229;
+  font-weight: 600;
+}
+
+.tour-btn-primary:hover {
+  background: #ffffff;
+}
+
 .webgl-fallback[hidden] {
   display: none !important;
 }
@@ -530,22 +628,28 @@ body[data-stage='explore'] #cathedral-hud {
       <header class="hud-topbar">
         <div class="brand-pill">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span class="brand-title">未竟圣殿 · Sanctuary Museum</span>
+          <span class="brand-title">未竟圣殿 · Sanctuary Diorama</span>
           <span class="brand-sub">@ArmedHelicopter</span>
         </div>
         <div class="hud-actions">
           <a id="btn-home" class="pill-btn" href="https://armedhelicopter.github.io/">← 珞珈主页</a>
-          <button type="button" id="btn-preset-sovereign" class="pill-btn is-active">晋见主位</button>
-          <button type="button" id="btn-preset-masterpiece" class="pill-btn">主画近景</button>
-          <button type="button" id="btn-preset-mezzanine" class="pill-btn">二楼俯瞰</button>
-          <button type="button" id="btn-preset-stainedglass" class="pill-btn">花窗光影</button>
-          <button type="button" id="btn-preset-spiral" class="pill-btn">螺旋阶梯</button>
-          <button type="button" id="btn-scroll-mode" class="pill-btn">滚轮 · 视野缩放</button>
-          <button type="button" id="btn-replay-dive" class="pill-btn">重播开场俯冲</button>
+          <button type="button" id="btn-preset-overview" class="pill-btn is-active">全景俯瞰</button>
+          <button type="button" id="btn-replay-tour" class="pill-btn">重播开场巡游</button>
         </div>
       </header>
 
       <div id="pins-layer" class="pins-layer" aria-label="开源项目展品标签"></div>
+
+      <div id="tour-bar" class="tour-bar" role="region" aria-label="自动巡游控制">
+        <span class="tour-stop-label" id="tour-stop-label">巡游 · 蓝图显现</span>
+        <div class="tour-track">
+          <div id="tour-progress-fill" class="tour-progress-fill"></div>
+        </div>
+        <div class="tour-actions">
+          <button type="button" id="tour-pause-btn" class="tour-btn">暂停</button>
+          <button type="button" id="tour-skip-btn" class="tour-btn tour-btn-primary">跳过巡游</button>
+        </div>
+      </div>
 
       <aside id="exhibit-card" class="exhibit-card" aria-hidden="true" role="region" aria-label="展品详情">
         <div class="card-head">
@@ -568,7 +672,7 @@ body[data-stage='explore'] #cathedral-hud {
         </div>
       </aside>
 
-      <div class="controls-hint">WASD / 方向键漫游 · 沿南侧螺旋阶梯可登二楼 · 拖拽环视</div>
+      <div class="controls-hint">拖拽环绕视角 · 滚轮缩放 · 点击地面让导览少女走过去 · 点击展台看特写</div>
       <nav id="exhibit-dock" class="exhibit-dock" aria-label="展品快速导航"></nav>
     </div>
 
@@ -583,11 +687,13 @@ body[data-stage='explore'] #cathedral-hud {
       Independent Modular Components (window.__CATHEDRAL_COMPONENTS__):
       - src/spiralStaircase.js : Axial Carrara marble spiral staircase & open central well
       - src/foundation.js      : Enclosed marble sanctuary floor, dais carpet & 2nd-floor mezzanine
-      - src/gothicShell.js     : 24.5m enclosed gothic nave, ribbed vaults & deep-navy stained glass
+      - src/gothicShell.js     : Dollhouse-cut gothic nave, stub ribs & view-faded outer walls
       - src/veiledPainting.js  : Sovereign dais A-frame easel & draped unfinished masterpiece
       - src/pedestals.js       : 10 flanking Carrara columns, crystal cloches & 3D project icons
+      - src/heroine.js         : Pixel chibi diorama guide (click-to-walk billboard)
       - src/lighting.js        : Cold deep-navy morning sun rays & isolated warm-gold sovereign beam
-      - src/postfx.js          : HDR bloom, NaN-safe toning & radial FPV dive motion blur
+      - src/postfx.js          : HD-2D tilt-shift DOF, HDR bloom, NaN-safe toning
+      - src/camera.js          : Telephoto diorama orbit + guided landmark tour
       - src/collision.js       : Airtight enclosed bounds, obstacles & spiral staircase collider
     -->
     <script type="module">
@@ -10516,6 +10622,30 @@ function fm(t2, e, n, i) {
     for (let t3 = 0, r2 = i2.length; t3 < r2; t3++) fm(i2[t3], e, n, true);
   }
 }
+var gm = class {
+  constructor(t2 = 1, e = 0, n = 0) {
+    return this.radius = t2, this.phi = e, this.theta = n, this;
+  }
+  set(t2, e, n) {
+    return this.radius = t2, this.phi = e, this.theta = n, this;
+  }
+  copy(t2) {
+    return this.radius = t2.radius, this.phi = t2.phi, this.theta = t2.theta, this;
+  }
+  makeSafe() {
+    const t2 = 1e-6;
+    return this.phi = Math.max(t2, Math.min(Math.PI - t2, this.phi)), this;
+  }
+  setFromVector3(t2) {
+    return this.setFromCartesianCoords(t2.x, t2.y, t2.z);
+  }
+  setFromCartesianCoords(t2, e, n) {
+    return this.radius = Math.sqrt(t2 * t2 + e * e + n * n), 0 === this.radius ? (this.theta = 0, this.phi = 0) : (this.theta = Math.atan2(t2, n), this.phi = Math.acos(Wn(e / this.radius, -1, 1))), this;
+  }
+  clone() {
+    return new this.constructor().copy(this);
+  }
+};
 var xm = new Jn();
 var Mm = new Ci();
 var Sm = new Ci();
@@ -12300,21 +12430,21 @@ var STAIR_CONFIG = {
 function createSpiralStaircaseComponent(mats) {
   const group = new jl();
   group.name = "spiralStaircase";
-  const { centerX: CX, centerZ: CZ, rWell, rOuter, rArcade, mezzY, thetaStart, thetaSpan, stepCount } = STAIR_CONFIG;
+  const { centerX: CX2, centerZ: CZ, rWell, rOuter, rArcade, mezzY, thetaStart, thetaSpan, stepCount } = STAIR_CONFIG;
   const whiteGeos = [];
   const alabasterGeos = [];
   const trimObsGeos = [];
   const silverGeos = [];
   const medallionMesh = new Bs(new du(rOuter + 0.05, 64), mats.wellMedallionMat);
   medallionMesh.rotation.x = -Math.PI / 2;
-  medallionMesh.position.set(CX, 0.022, CZ);
+  medallionMesh.position.set(CX2, 0.022, CZ);
   medallionMesh.receiveShadow = true;
   group.add(medallionMesh);
   const rimInner = new sd(rWell, 0.045, 10, 48);
-  xform(rimInner, [CX, 0.03, CZ], [Math.PI / 2, 0, 0]);
+  xform(rimInner, [CX2, 0.03, CZ], [Math.PI / 2, 0, 0]);
   silverGeos.push(rimInner);
   const rimInset = new sd(4.06, 0.048, 10, 64);
-  xform(rimInset, [CX, 0.03, CZ], [Math.PI / 2, 0, 0]);
+  xform(rimInset, [CX2, 0.03, CZ], [Math.PI / 2, 0, 0]);
   silverGeos.push(rimInset);
   function buildHelicalTube(radius, yOffset, tubeRadius, radialSegs = 10) {
     const pts = [];
@@ -12322,7 +12452,7 @@ function createSpiralStaircaseComponent(mats) {
     for (let i = 0; i <= samples; i++) {
       const f = i / samples;
       const th2 = thetaStart + thetaSpan * f;
-      pts.push(new Ci(CX + Math.cos(th2) * radius, f * mezzY + yOffset, CZ + Math.sin(th2) * radius));
+      pts.push(new Ci(CX2 + Math.cos(th2) * radius, f * mezzY + yOffset, CZ + Math.sin(th2) * radius));
     }
     const geo = new od(new Jh(pts), 96, tubeRadius, radialSegs, false);
     applyWorldPlanarUVs(geo, 0.35, 0.35);
@@ -12341,16 +12471,16 @@ function createSpiralStaircaseComponent(mats) {
     const cosT = Math.cos(th2);
     const sinT = Math.sin(th2);
     soffitPos.push(
-      CX + cosT * (rWell - 0.02),
+      CX2 + cosT * (rWell - 0.02),
       yTop,
       CZ + sinT * (rWell - 0.02),
-      CX + cosT * (rOuter + 0.02),
+      CX2 + cosT * (rOuter + 0.02),
       yTop,
       CZ + sinT * (rOuter + 0.02),
-      CX + cosT * (rOuter + 0.02),
+      CX2 + cosT * (rOuter + 0.02),
       yBot,
       CZ + sinT * (rOuter + 0.02),
-      CX + cosT * (rWell - 0.02),
+      CX2 + cosT * (rWell - 0.02),
       yBot,
       CZ + sinT * (rWell - 0.02)
     );
@@ -12401,19 +12531,19 @@ function createSpiralStaircaseComponent(mats) {
     const stepBlock = new Ku(sShape, { depth: stepRise + 0.08, bevelEnabled: false });
     stepBlock.rotateX(-Math.PI / 2);
     stepBlock.rotateY(-thMid);
-    stepBlock.translate(CX, yTop - (stepRise + 0.08), CZ);
+    stepBlock.translate(CX2, yTop - (stepRise + 0.08), CZ);
     applyWorldPlanarUVs(stepBlock, 0.42, 0.42);
     whiteGeos.push(stepBlock);
     const radLen = rOuter - rWell;
     const nosing = new ks(radLen, 0.046, 0.072);
-    xform(nosing, [CX + Math.cos(th0) * rMid, yTop - 0.014, CZ + Math.sin(th0) * rMid], [0, -th0, 0]);
+    xform(nosing, [CX2 + Math.cos(th0) * rMid, yTop - 0.014, CZ + Math.sin(th0) * rMid], [0, -th0, 0]);
     alabasterGeos.push(nosing);
     const silverTreadFillet = new ks(radLen - 0.14, 0.014, 0.024);
-    xform(silverTreadFillet, [CX + Math.cos(th0) * rMid, yTop + 8e-3, CZ + Math.sin(th0) * rMid], [0, -th0, 0]);
+    xform(silverTreadFillet, [CX2 + Math.cos(th0) * rMid, yTop + 8e-3, CZ + Math.sin(th0) * rMid], [0, -th0, 0]);
     silverGeos.push(silverTreadFillet);
     for (const br2 of [rWell + 0.11, rOuter - 0.11]) {
       const bal = baseBalusterGeo.clone();
-      bal.translate(CX + Math.cos(thMid) * br2, yTop, CZ + Math.sin(thMid) * br2);
+      bal.translate(CX2 + Math.cos(thMid) * br2, yTop, CZ + Math.sin(thMid) * br2);
       alabasterGeos.push(bal);
     }
   }
@@ -12427,7 +12557,7 @@ function createSpiralStaircaseComponent(mats) {
     [thetaStart + thetaSpan + 0.02, mezzY]
   ]) {
     for (const nr2 of [rWell + 0.11, rOuter - 0.11]) {
-      const nx = CX + Math.cos(thPost) * nr2;
+      const nx = CX2 + Math.cos(thPost) * nr2;
       const nz = CZ + Math.sin(thPost) * nr2;
       const postPlinth = new pu(0.18, 0.21, 0.24, 8);
       xform(postPlinth, [nx, pyBase + 0.12, nz]);
@@ -12449,7 +12579,7 @@ function createSpiralStaircaseComponent(mats) {
   const arcadeCols = [];
   for (let k2 = 0; k2 < 8; k2++) {
     const th2 = (k2 + 0.5) * (Math.PI / 4);
-    const ax = CX + Math.cos(th2) * rArcade;
+    const ax = CX2 + Math.cos(th2) * rArcade;
     const az = CZ + Math.sin(th2) * rArcade;
     arcadeCols.push({ th: th2, x: ax, z: az });
     const plinthLower = new pu(0.5, 0.56, 0.24, 8);
@@ -12505,7 +12635,7 @@ function createSpiralStaircaseComponent(mats) {
   for (let i = 0; i <= balSegs; i++) {
     const f = i / balSegs;
     const th2 = thetaStart + 0.13 * Math.PI + f * (2 * Math.PI - 0.16 * Math.PI);
-    const bx = CX + Math.cos(th2) * rArcade;
+    const bx = CX2 + Math.cos(th2) * rArcade;
     const bz = CZ + Math.sin(th2) * rArcade;
     balPts.push(new Ci(bx, mezzY + 1.04, bz));
     if (i % 2 === 0) {
@@ -12521,12 +12651,12 @@ function createSpiralStaircaseComponent(mats) {
   silverGeos.push(topRingSilver);
   for (const gateAngle of [0.21 * Math.PI, 0.37 * Math.PI]) {
     const inner = new Ci(
-      CX + Math.cos(gateAngle) * (rOuter - 0.1),
+      CX2 + Math.cos(gateAngle) * (rOuter - 0.1),
       mezzY + 1.04,
       CZ + Math.sin(gateAngle) * (rOuter - 0.1)
     );
     const outer = new Ci(
-      CX + Math.cos(gateAngle) * (rArcade + 0.12),
+      CX2 + Math.cos(gateAngle) * (rArcade + 0.12),
       mezzY + 1.04,
       CZ + Math.sin(gateAngle) * (rArcade + 0.12)
     );
@@ -12572,10 +12702,10 @@ function createSpiralStaircaseComponent(mats) {
       const a0 = i / ringSegs * Math.PI * 2;
       const a1 = (i + 1) / ringSegs * Math.PI * 2;
       compassPos.push(
-        CX + Math.cos(a0) * rad,
+        CX2 + Math.cos(a0) * rad,
         0.04,
         CZ + Math.sin(a0) * rad,
-        CX + Math.cos(a1) * rad,
+        CX2 + Math.cos(a1) * rad,
         0.04,
         CZ + Math.sin(a1) * rad
       );
@@ -12585,10 +12715,10 @@ function createSpiralStaircaseComponent(mats) {
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2;
     compassPos.push(
-      CX + Math.cos(a) * 0.65,
+      CX2 + Math.cos(a) * 0.65,
       0.04,
       CZ + Math.sin(a) * 0.65,
-      CX + Math.cos(a) * 3.88,
+      CX2 + Math.cos(a) * 3.88,
       0.04,
       CZ + Math.sin(a) * 3.88
     );
@@ -12724,6 +12854,7 @@ function createFoundationComponent(mats) {
   });
   const mirrorGeo = new ha(26, 52);
   const mirrorMesh = new Bs(mirrorGeo, mirrorMat);
+  mirrorMesh.name = "floorMirror";
   mirrorMesh.rotation.x = -Math.PI / 2;
   mirrorMesh.position.set(0, 0.012, 1.2);
   mirrorMesh.renderOrder = 1;
@@ -12735,14 +12866,14 @@ function createFoundationComponent(mats) {
   applyWorldPlanarUVs(dais, 0.3, 0.3);
   daisWhiteGeos.push(dais);
   for (const x of [-5.35, 5.35]) {
-    const line = new ks(0.035, 0.014, 7.35);
-    xform(line, [x, 1.158, -20.9]);
-    daisGoldGeos.push(line);
+    const line2 = new ks(0.035, 0.014, 7.35);
+    xform(line2, [x, 1.158, -20.9]);
+    daisGoldGeos.push(line2);
   }
   for (const z2 of [-17.25, -20.9, -24.55]) {
-    const line = new ks(10.72, 0.014, 0.035);
-    xform(line, [0, 1.158, z2]);
-    daisGoldGeos.push(line);
+    const line2 = new ks(10.72, 0.014, 0.035);
+    xform(line2, [0, 1.158, z2]);
+    daisGoldGeos.push(line2);
   }
   const frontInlay = new ks(11.44, 0.035, 0.055);
   xform(frontInlay, [0, 1.11, -16.98]);
@@ -12896,10 +13027,15 @@ var Z_NORTH = -26;
 var Z_SOUTH = 28.5;
 var SPRING_Y = 15.6;
 var APEX_Y = 24.5;
+var CUT_Y = 17;
+var RIB_STUB_Y = 16.4;
 function box(geos, w2, h, d2, x, y2, z2, rot = [0, 0, 0]) {
   const geo = new ks(w2, h, d2);
   geos.push(xform(geo, [x, y2, z2], rot));
   return geo;
+}
+function newBox(w2, h, d2, x, y2, z2, rot = [0, 0, 0]) {
+  return xform(new ks(w2, h, d2), [x, y2, z2], rot);
 }
 function cylinder(geos, rt, rb, h, segments, x, y2, z2, rot = [0, 0, 0]) {
   const geo = new pu(rt, rb, h, segments);
@@ -12946,6 +13082,9 @@ function makeVaultY(x) {
   const n = Math.min(1, Math.abs(x) / PIER_X);
   return SPRING_Y + (APEX_Y - SPRING_Y) * Math.pow(Math.max(1e-4, 1 - n), 0.72);
 }
+function makeCutVaultY(x) {
+  return Math.min(makeVaultY(x), CUT_Y);
+}
 function makeNaveWeb(zA, zB) {
   const nx = 28;
   const nz = 12;
@@ -12956,7 +13095,7 @@ function makeNaveWeb(zA, zB) {
     const z2 = Zn.lerp(zA, zB, j2 / nz);
     for (let i = 0; i <= nx; i += 1) {
       const x = Zn.lerp(-PIER_X, PIER_X, i / nx);
-      positions.push(x, makeVaultY(x), z2);
+      positions.push(x, makeCutVaultY(x), z2);
       uvs.push(i / nx, j2 / nz);
     }
   }
@@ -13042,6 +13181,9 @@ function createGothicShellComponent(mats) {
   const bayVisuals = [];
   const wireGeos = [];
   const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos];
+  const fadeStoneGeos = { "-1": [], 1: [] };
+  const fadeGlassGeos = { "-1": [], 1: [] };
+  const fadeBackingGeos = { "-1": [], 1: [] };
   for (const side of [-1, 1]) {
     for (const z2 of BAY_ZS) {
       const x = side * PIER_X;
@@ -13051,14 +13193,15 @@ function createGothicShellComponent(mats) {
       cylinder(stoneGeos, 0.76, 0.62, 0.34, 12, x, 7.04, z2);
       box(stoneGeos, 1.42, 0.2, 1.42, x, 7.26, z2);
       for (const dz of [-0.42, 0, 0.42]) {
+        const shaftH = RIB_STUB_Y - 7.92;
         cylinder(
           ribGeos,
           dz === 0 ? 0.18 : 0.13,
           dz === 0 ? 0.2 : 0.15,
-          14.95,
+          shaftH,
           10,
           side * (PIER_X - 0.54),
-          7.92,
+          7.92 + shaftH * 0.5,
           z2 + dz
         );
         cylinder(
@@ -13068,7 +13211,7 @@ function createGothicShellComponent(mats) {
           0.1,
           10,
           side * (PIER_X - 0.54),
-          15.43,
+          RIB_STUB_Y - 0.1,
           z2 + dz
         );
       }
@@ -13079,7 +13222,8 @@ function createGothicShellComponent(mats) {
       box(ribGeos, 1.1, 0.18, 1.1, x, 15.48, z2);
     }
     for (const z2 of [28.1, -25.55]) {
-      cylinder(ribGeos, 0.24, 0.28, 15, 10, side * (PIER_X - 0.18), 7.8, z2);
+      const shaftH = RIB_STUB_Y - 7.8;
+      cylinder(ribGeos, 0.24, 0.28, shaftH, 10, side * (PIER_X - 0.18), 7.8 + shaftH * 0.5, z2);
       cylinder(stoneGeos, 0.42, 0.48, 0.46, 10, side * (PIER_X - 0.18), 0.23, z2);
     }
     for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
@@ -13179,14 +13323,16 @@ function createGothicShellComponent(mats) {
       const outerBase = 2.4;
       const outerTop = Math.min(8.25, 6.3 + half * 0.25);
       const outerHalf = Math.max(0.85, clearHalf - 0.1);
-      box(stoneGeos, 0.72, outerBase, clearHalf * 2, side * WALL_X, outerBase * 0.5, zc2);
-      box(stoneGeos, 0.72, 1.25, clearHalf * 2, side * WALL_X, 9.2, zc2);
-      box(stoneGeos, 0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 - clearHalf + 0.15);
-      box(stoneGeos, 0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 + clearHalf - 0.15);
+      fadeStoneGeos[side].push(
+        newBox(0.72, outerBase, clearHalf * 2, side * WALL_X, outerBase * 0.5, zc2),
+        newBox(0.72, 1.25, clearHalf * 2, side * WALL_X, 9.2, zc2),
+        newBox(0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 - clearHalf + 0.15),
+        newBox(0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 + clearHalf - 0.15)
+      );
       const outerShape = pointedShape(0, outerBase, outerHalf * 2, outerTop - outerBase);
-      outerGlassGeos.push(sidePanel(outerShape, side, side * (WALL_X - 0.2), zc2));
+      fadeGlassGeos[side].push(sidePanel(outerShape, side, side * (WALL_X - 0.2), zc2));
       const outerBackingShape = pointedShape(0, outerBase - 0.08, outerHalf * 2 + 0.16, outerTop - outerBase + 0.16);
-      backingGeos.push(sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc2));
+      fadeBackingGeos[side].push(sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc2));
       for (let m = 0; m <= 3; m += 1) {
         const mz = zc2 + Zn.lerp(-outerHalf, outerHalf, m / 3);
         box(ribGeos, 0.15, outerTop - outerBase, 0.075, side * (WALL_X - 0.28), (outerBase + outerTop) * 0.5, mz);
@@ -13235,36 +13381,38 @@ function createGothicShellComponent(mats) {
       roughness: 0.32
     });
     const bossGeos = [];
-    addBoss(bossGeos, 0, APEX_Y - 0.04, zc2, 0.35);
     const outer = [
       [3, 0],
       [0, Math.min(2.4, half * 0.58)],
       [-3, 0],
       [0, -Math.min(2.4, half * 0.58)]
     ];
-    for (const [x, dz] of outer) addBoss(bossGeos, x, makeVaultY(x) - 0.04, zc2 + dz, 0.175);
+    for (const [x, dz] of outer) {
+      if (makeCutVaultY(x) < CUT_Y - 0.05) addBoss(bossGeos, x, makeCutVaultY(x) - 0.04, zc2 + dz, 0.175);
+    }
     const bossMesh = new Bs(mergeClean(bossGeos), bossMat);
     bossMesh.name = `gilt-bosses-${bay}`;
     group.add(bossMesh);
     wireGeos.push(...bossGeos);
     bayVisuals.push({ bossMat });
+    const clampRibY = (y2) => Math.min(y2, RIB_STUB_Y);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const cornerZ = zc2 + sz * half;
         tube(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.6, makeVaultY(4.6), zc2 + sz * half * 0.48],
-          [0, APEX_Y, zc2]
+          [sx * 4.6, clampRibY(makeVaultY(4.6)), zc2 + sz * half * 0.48],
+          [0, clampRibY(APEX_Y), zc2]
         ], 0.13, 24, 7);
         tube(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 6, makeVaultY(6), Zn.lerp(cornerZ, zc2, 0.55)],
-          [sx * 3, makeVaultY(3), zc2]
+          [sx * 6, clampRibY(makeVaultY(6)), Zn.lerp(cornerZ, zc2, 0.55)],
+          [sx * 3, clampRibY(makeVaultY(3)), zc2]
         ], 0.075, 20, 6);
         tube(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.7, makeVaultY(4.7), zc2 + sz * Math.min(1.4, half * 0.34)],
-          [0, APEX_Y, zc2 + sz * Math.min(2.4, half * 0.58)]
+          [sx * 4.7, clampRibY(makeVaultY(4.7)), zc2 + sz * Math.min(1.4, half * 0.34)],
+          [0, clampRibY(APEX_Y), zc2 + sz * Math.min(2.4, half * 0.58)]
         ], 0.075, 20, 6);
       }
     }
@@ -13280,14 +13428,14 @@ function createGothicShellComponent(mats) {
       [1.15, -0.85],
       [3, 0]
     ];
-    for (const [x, dz] of starPlan) starPoints.push([x, makeVaultY(x) - 0.025, zc2 + dz]);
+    for (const [x, dz] of starPlan) starPoints.push([x, makeCutVaultY(x) - 0.025, zc2 + dz]);
     tube(ribGeos, starPoints, 0.11, 48, 6);
   }
   for (const z2 of VAULT_BOUNDARIES) {
     const ribs = buildPointedArchRib({
       spanHalf: PIER_X,
       springY: SPRING_Y,
-      apexY: APEX_Y,
+      apexY: Math.min(APEX_Y, RIB_STUB_Y),
       z: z2,
       width: 0.24,
       depth: 0.26,
@@ -13295,7 +13443,7 @@ function createGothicShellComponent(mats) {
     });
     ribGeos.push(...ribs);
   }
-  tube(ribGeos, [[0, APEX_Y, Z_SOUTH], [0, APEX_Y, 1.25], [0, APEX_Y, Z_NORTH]], 0.13, 72, 7);
+  tube(ribGeos, [[0, RIB_STUB_Y, Z_SOUTH], [0, RIB_STUB_Y, 1.25], [0, RIB_STUB_Y, Z_NORTH]], 0.13, 72, 7);
   const south = new Su();
   south.moveTo(-WALL_X, 0);
   south.lineTo(WALL_X, 0);
@@ -13303,30 +13451,22 @@ function createGothicShellComponent(mats) {
   south.lineTo(0, 24.95);
   south.lineTo(-WALL_X, 19.6);
   south.closePath();
-  const roseHole = new cu();
-  roseHole.absarc(0, 17.6, 3.35, 0, Math.PI * 2, true);
-  south.holes.push(roseHole);
-  for (const cx of [-7, 7]) south.holes.push(pointedShape(cx, 5.8, 2.2, 10));
-  const southGeo = new Ku(south, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
+  const southCut = new Su();
+  southCut.moveTo(-WALL_X, 0);
+  southCut.lineTo(-WALL_X, CUT_Y);
+  southCut.lineTo(0, CUT_Y);
+  southCut.lineTo(WALL_X, CUT_Y);
+  southCut.lineTo(WALL_X, 0);
+  southCut.closePath();
+  for (const cx of [-7, 7]) {
+    const hole = pointedShape(cx, 5.8, 2.2, 10);
+    if (hole.getPoints(8).every((p2) => p2.y < CUT_Y - 0.2)) southCut.holes.push(hole);
+  }
+  const southGeo = new Ku(southCut, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
   southGeo.translate(0, 0, Z_SOUTH - 0.5);
   applyWorldPlanarUVs(southGeo, 0.3, 0.3);
   stoneGeos.push(southGeo);
-  const roseGlass = new Bs(new du(3.38, 64), mats.roseGlassMat);
-  roseGlass.rotation.y = Math.PI;
-  roseGlass.position.set(0, 17.6, Z_SOUTH - 0.08);
-  group.add(roseGlass);
-  wireGeos.push(new du(3.38, 32).rotateY(Math.PI).translate(0, 17.6, Z_SOUTH - 0.08));
-  const roseRing = new sd(3.46, 0.22, 8, 64);
-  roseRing.translate(0, 17.6, Z_SOUTH - 0.4);
-  ribGeos.push(roseRing);
-  for (let i = 0; i < 16; i += 1) {
-    const a = i / 16 * Math.PI * 2;
-    tube(ribGeos, [
-      [Math.cos(a) * 0.42, 17.6 + Math.sin(a) * 0.42, Z_SOUTH - 0.43],
-      [Math.cos(a) * 1.75, 17.6 + Math.sin(a) * 1.75, Z_SOUTH - 0.43],
-      [Math.cos(a) * 3.34, 17.6 + Math.sin(a) * 3.34, Z_SOUTH - 0.43]
-    ], i % 4 === 0 ? 0.09 : 0.05, 8, 5);
-  }
+  box(goldGeos, 9, 0.16, 0.92, 0, CUT_Y - 0.1, Z_SOUTH - 0.44);
   for (const cx of [-7, 7]) {
     const glassGeo = new nd(pointedShape(cx, 5.8, 2.2, 10), 20);
     glassGeo.translate(0, 0, Z_SOUTH - 0.1);
@@ -13336,18 +13476,18 @@ function createGothicShellComponent(mats) {
   }
   const north = new Su();
   north.moveTo(-WALL_X, 0);
+  north.lineTo(-WALL_X, CUT_Y);
+  north.lineTo(WALL_X, CUT_Y);
   north.lineTo(WALL_X, 0);
-  north.lineTo(WALL_X, 19.6);
-  north.lineTo(0, 24.95);
-  north.lineTo(-WALL_X, 19.6);
   north.closePath();
-  for (const cx of [-6.2, 6.2]) north.holes.push(pointedShape(cx, 7.8, 2.55, 13.2));
   const northGeo = new Ku(north, { depth: 0.85, bevelEnabled: false, curveSegments: 20 });
   northGeo.translate(0, 0, Z_NORTH - 0.5);
   applyWorldPlanarUVs(northGeo, 0.3, 0.3);
   stoneGeos.push(northGeo);
+  box(goldGeos, 9, 0.16, 0.92, 0, CUT_Y - 0.1, Z_NORTH - 0.44);
   for (const cx of [-6.2, 6.2]) {
-    const geo = new nd(pointedShape(cx, 7.8, 2.55, 13.2), 20);
+    const hole = pointedShape(cx, 7.8, 2.55, Math.min(13.2, CUT_Y - 7.8 - 0.6));
+    const geo = new nd(hole, 20);
     geo.translate(0, 0, Z_NORTH + 0.4);
     outerGlassGeos.push(geo);
     for (const dx of [-0.42, 0.42]) box(ribGeos, 0.085, 9.6, 0.12, cx + dx, 12.6, Z_NORTH + 0.32);
@@ -13381,6 +13521,75 @@ function createGothicShellComponent(mats) {
   addMerged(backingGeos, mats.windowSunBackingMat, "twilight-window-backing", false);
   const webMesh = addMerged(webGeos, mats.navyWebMat, "navy-stellar-vault-webs", false);
   if (webMesh) webMesh.material.side = p;
+  const fadeWalls = [];
+  function addFadeWall(geos, material, name, normalVec, zCenter) {
+    if (!geos.length) return;
+    const mat = material.clone();
+    mat.transparent = true;
+    mat.opacity = 1;
+    mat.depthWrite = true;
+    const mesh = new Bs(mergeClean(geos), mat);
+    mesh.name = name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    fadeWalls.push({
+      mesh,
+      mat,
+      normal: normalVec.clone(),
+      zCenter,
+      opacity: 1
+    });
+  }
+  function updateFades(camera, dt2) {
+    const damp = 1 - Math.exp(-Math.max(dt2, 1e-4) * 6);
+    for (let i = 0; i < fadeWalls.length; i += 1) {
+      const w2 = fadeWalls[i];
+      const outward = _fadeTmp.set(w2.normal.x, 0, w2.normal.z);
+      const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(
+        _fadePos.set(0, 0, w2.zCenter)
+      );
+      const len = Math.hypot(toCam.x, toCam.z) || 1;
+      toCam.x /= len;
+      toCam.z /= len;
+      const facing = outward.x * toCam.x + outward.z * toCam.z;
+      const targetOpacity = facing > 0.55 ? Zn.mapLinear(facing, 0.55, 0.95, 1, 0.08) : 1;
+      const clamped = Zn.clamp(targetOpacity, 0.08, 1);
+      w2.opacity += (clamped - w2.opacity) * damp;
+      w2.mat.opacity = w2.opacity;
+      w2.mesh.visible = w2.opacity > 0.1;
+      w2.mat.depthWrite = w2.opacity > 0.55;
+    }
+  }
+  const _fadeTmp = new Ci();
+  const _fadeDir = new Ci();
+  const _fadePos = new Ci();
+  function update(dt2, camera) {
+    if (camera) updateFades(camera, dt2);
+  }
+  for (const side of [-1, 1]) {
+    addFadeWall(
+      fadeStoneGeos[side],
+      mats.whiteMarbleMat,
+      `fadeable-outer-wall-${side}-stone`,
+      new Ci(side, 0, 0),
+      1.2
+    );
+    addFadeWall(
+      fadeGlassGeos[side],
+      mats.lancetGlassMat,
+      `fadeable-outer-wall-${side}-glass`,
+      new Ci(side, 0, 0),
+      1.2
+    );
+    addFadeWall(
+      fadeBackingGeos[side],
+      mats.windowSunBackingMat,
+      `fadeable-outer-wall-${side}-backing`,
+      new Ci(side, 0, 0),
+      1.2
+    );
+  }
   for (const geos of allStatic) wireGeos.push(...geos);
   const wireGeo = buildOrderedWireframe(mergeClean(wireGeos), 31, 0, 25, 0.24, 1);
   const wireframeMesh = new Ah(wireGeo, mats.wireframeLineMat);
@@ -13399,8 +13608,6 @@ function createGothicShellComponent(mats) {
   }
   function setIllumination(progress, perBay = []) {
     for (let i = 0; i < bayVisuals.length; i += 1) setBayIllumination(i, perBay[i] ?? progress);
-  }
-  function update() {
   }
   function dispose() {
     group.traverse((obj) => {
@@ -14147,7 +14354,7 @@ function createChandeliersComponent(mats) {
       brassGeos.push(knop);
     }
     const chainBottom = config.y + 0.38 * scale2;
-    const chainTop = 24.35;
+    const chainTop = 16.6;
     const links = Math.ceil((chainTop - chainBottom) / 0.58);
     for (let link = 0; link < links; link += 1) {
       const t2 = links <= 1 ? 0 : link / (links - 1);
@@ -14182,7 +14389,7 @@ function createChandeliersComponent(mats) {
     });
   });
   const wireframeMesh = new Ah(
-    buildOrderedWireframe(mergeClean(wireSourceGeos), 28, 6.5, 24.6, 0.52, 0.96),
+    buildOrderedWireframe(mergeClean(wireSourceGeos), 28, 6.5, 16.8, 0.52, 0.96),
     mats.wireframeLineMat
   );
   wireframeMesh.name = "chandeliersWireframe";
@@ -14748,7 +14955,8 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomBoost: { value: 0 },
       uBloomTint: { value: new Ci(1, 0.99, 0.96) },
       uVignetteTint: { value: new Ci(0.015, 0.035, 0.11) },
-      uMotionBlur: { value: 0 }
+      uTiltShift: { value: 1 },
+      uFocusBand: { value: new Jn(0.3, 0.78) }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -14758,11 +14966,12 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uniform sampler2D tScene;
       uniform sampler2D tBlur;
       uniform float uBloomThreshold;
-        uniform float uBloomStrength;
-        uniform float uBloomBoost;
+      uniform float uBloomStrength;
+      uniform float uBloomBoost;
       uniform vec3 uBloomTint;
       uniform vec3 uVignetteTint;
-      uniform float uMotionBlur;
+      uniform float uTiltShift;
+      uniform vec2 uFocusBand;
       varying vec2 vUv;
       vec3 safeHDR(vec3 c) {
         return vec3(
@@ -14772,21 +14981,15 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
         );
       }
       void main() {
-        vec3 col = safeHDR(texture2D(tScene, vUv).rgb);
-
-        if (uMotionBlur > 0.005) {
-          vec2 off = vUv - vec2(0.5);
-          float r2 = dot(off, off);
-          vec3 radSum = col;
-          for (int i = 1; i <= 5; i++) {
-            float k = float(i) * 0.2;
-            vec2 su = clamp(vUv - off * (k * r2 * uMotionBlur * 0.22), 0.002, 0.998);
-            radSum += safeHDR(texture2D(tScene, su).rgb);
-          }
-          col = mix(col, radSum / 6.0, clamp(uMotionBlur * (0.25 + r2 * 1.4), 0.0, 0.82));
-        }
-
+        vec3 sharp = safeHDR(texture2D(tScene, vUv).rgb);
         vec3 blurCol = safeHDR(texture2D(tBlur, vUv).rgb);
+
+        // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
+        float dy = max(0.0, uFocusBand.x - vUv.y) * 1.45 + max(0.0, vUv.y - uFocusBand.y) * 1.55;
+        float coc = smoothstep(0.0, 0.24, dy);
+        vec3 col = mix(sharp, blurCol, coc * 0.72 * uTiltShift);
+
+        // Highlight bloom in linear HDR space (existing cathedral look)
         vec3 hi = clamp(blurCol - vec3(uBloomThreshold), vec3(0.0), vec3(14.0));
         col += hi * uBloomTint * (uBloomStrength + uBloomBoost);
 
@@ -14805,11 +15008,11 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
   fsMesh.frustumCulled = false;
   fsScene.add(fsMesh);
   const lastStats = { calls: 0, triangles: 0 };
-  function setMotionBlur(strength = 0) {
-    compositeMat.uniforms.uMotionBlur.value = Zn.clamp(strength, 0, 1);
-  }
   function setBloomBoost(strength = 0) {
     compositeMat.uniforms.uBloomBoost.value = Zn.clamp(strength, 0, 0.35);
+  }
+  function setTiltShift(strength = 1) {
+    compositeMat.uniforms.uTiltShift.value = Zn.clamp(strength, 0, 1);
   }
   function setSize(w2, h, nextDpr = 1) {
     const nw = Math.max(1, Math.round(w2 * nextDpr));
@@ -14862,8 +15065,8 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
   return {
     group: new jl(),
     render,
-    setMotionBlur,
     setBloomBoost,
+    setTiltShift,
     setSize,
     getSceneStats: () => lastStats,
     dispose
@@ -14876,7 +15079,7 @@ function createInteriorCollider() {
   const Z_MIN = -25.05;
   const Z_MAX = 27.55;
   const R_PLAYER = 0.65;
-  const { centerX: CX, centerZ: CZ, rWell, rOuter, rArcade, mezzY, thetaStart, thetaSpan } = STAIR_CONFIG;
+  const { centerX: CX2, centerZ: CZ, rWell, rOuter, rArcade, mezzY, thetaStart, thetaSpan } = STAIR_CONFIG;
   const thetaEnd = thetaStart + thetaSpan;
   const groundCircles = [];
   const bayZs = [22, 14.5, 7, -0.5, -8, -15.5, -22.5];
@@ -14892,7 +15095,7 @@ function createInteriorCollider() {
   for (let k2 = 0; k2 < 8; k2++) {
     const th2 = (k2 + 0.5) * (Math.PI / 4);
     groundCircles.push({
-      x: CX + Math.cos(th2) * rArcade,
+      x: CX2 + Math.cos(th2) * rArcade,
       z: CZ + Math.sin(th2) * rArcade,
       r: 0.42 + R_PLAYER
     });
@@ -14937,7 +15140,7 @@ function createInteriorCollider() {
     if (v < 0) v += Math.PI * 2;
     return v;
   }
-  function shortestAngleDiff2(a, b) {
+  function shortestAngleDiff(a, b) {
     let d2 = (a - b) % (Math.PI * 2);
     if (d2 > Math.PI) d2 -= Math.PI * 2;
     if (d2 < -Math.PI) d2 += Math.PI * 2;
@@ -14946,7 +15149,7 @@ function createInteriorCollider() {
   function resolvePosition(pos, state) {
     pos.x = Zn.clamp(pos.x, -WALL_HALF_X, WALL_HALF_X);
     pos.z = Zn.clamp(pos.z, Z_MIN, Z_MAX);
-    const dx = pos.x - CX;
+    const dx = pos.x - CX2;
     const dz = pos.z - CZ;
     const rad = Math.hypot(dx, dz);
     const rawTheta = normalizeAngle2Pi(Math.atan2(dz, dx));
@@ -14963,7 +15166,7 @@ function createInteriorCollider() {
           pos.x = pos.x >= 0 ? 6 : -6;
         }
       }
-      const diffStart = shortestAngleDiff2(rawTheta, thetaStart);
+      const diffStart = shortestAngleDiff(rawTheta, thetaStart);
       if (diffStart > 0.02 && diffStart < 0.24 && rad >= rWell + 0.15 && rad <= rOuter + 0.25) {
         state.zone = "stair";
         state.stairTheta = thetaStart + Math.max(0.05, diffStart);
@@ -14973,18 +15176,18 @@ function createInteriorCollider() {
         const underStairAngle = rawTheta > thetaStart + 0.24 && rawTheta < 1.18 * Math.PI;
         if (underStairAngle && rad > rWell - R_PLAYER && rad < rOuter + R_PLAYER) {
           if (rad < (rWell + rOuter) * 0.5) {
-            pushOutCircle(pos, CX, CZ, rWell - R_PLAYER);
+            pushOutCircle(pos, CX2, CZ, rWell - R_PLAYER);
           } else {
-            pushOutCircle(pos, CX, CZ, rOuter + R_PLAYER);
+            pushOutCircle(pos, CX2, CZ, rOuter + R_PLAYER);
           }
         }
       }
     } else if (state.zone === "stair") {
-      let dAng = shortestAngleDiff2(rawTheta, state.stairTheta);
+      let dAng = shortestAngleDiff(rawTheta, state.stairTheta);
       let nextTheta = state.stairTheta + dAng;
       const rClamped = Zn.clamp(rad, rWell + 0.5, rOuter - 0.48);
       const scaleR = rad > 1e-4 ? rClamped / rad : 1;
-      pos.x = CX + dx * scaleR;
+      pos.x = CX2 + dx * scaleR;
       pos.z = CZ + dz * scaleR;
       if (nextTheta < thetaStart - 0.04) {
         state.zone = "ground";
@@ -15007,18 +15210,18 @@ function createInteriorCollider() {
       pushOutBox(pos, -3.72, 3.72, 26.45, 27.55);
       pushOutBox(pos, 4.2, 8.6, 26.35, 27.55);
       pushOutBox(pos, -8.6, -4.2, 26.35, 27.55);
-      const curDx = pos.x - CX;
+      const curDx = pos.x - CX2;
       const curDz = pos.z - CZ;
       const curR = Math.hypot(curDx, curDz);
       const curAng = normalizeAngle2Pi(Math.atan2(curDz, curDx));
-      const diffTopGate = shortestAngleDiff2(curAng, normalizeAngle2Pi(thetaEnd));
+      const diffTopGate = shortestAngleDiff(curAng, normalizeAngle2Pi(thetaEnd));
       if (Math.abs(diffTopGate) < 0.24 && curR > rWell + 0.25) {
         if (diffTopGate < -0.04 && curR <= rOuter + 0.1) {
           state.zone = "stair";
           state.stairTheta = thetaEnd - 0.06;
         }
       } else if (curR < rArcade + 0.62) {
-        pushOutCircle(pos, CX, CZ, rArcade + 0.62);
+        pushOutCircle(pos, CX2, CZ, rArcade + 0.62);
       }
     }
     pos.x = Zn.clamp(pos.x, -WALL_HALF_X, WALL_HALF_X);
@@ -15054,377 +15257,432 @@ function createInteriorCollider() {
 }
 
 // src/camera.js
-var PRESETS = {
-  sovereign: {
-    id: "sovereign",
-    label: "\u664B\u89C1\u4E3B\u4F4D",
-    pos: [0, 1.6, 12],
-    target: [0, 4.75, -20.5],
-    fov: 48,
-    zone: "ground",
-    eyeH: 1.6
+var OVERVIEW_POS = new Ci(30, 25.5, 41);
+var OVERVIEW_TARGET = new Ci(0, 5.2, 0.5);
+var CINEMA_FOV = 24;
+var PHI_MIN = 0.38;
+var PHI_MAX = 1.08;
+var RADIUS_MIN = 14;
+var RADIUS_MAX = 58;
+var TWEEN_DURATION = 1.15;
+var TOUR_KF = [
+  {
+    pos: [15.5, 14.5, 33.5],
+    att: [0, 3.4, 20],
+    stop: { id: "entrance", index: 0, label: "01/06 \xB7 \u5165\u53E3\u4E0E\u87BA\u65CB\u68AF" }
   },
-  masterpiece: {
-    id: "masterpiece",
-    label: "\u4E3B\u753B\u8FD1\u666F",
-    pos: [2.35, 3.35, -12],
-    target: [0, 4.85, -20.5],
-    fov: 42,
-    zone: "ground",
-    eyeH: 1.65
+  {
+    pos: [16, 13.5, 22],
+    att: [-5.6, 1.8, 14.5],
+    stop: { id: "nave-left", index: 1, label: "02/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u5DE6\u5217" }
   },
-  mezzanine: {
-    id: "mezzanine",
-    label: "\u98CE\u7434\u5ECA\u56DE\u671B",
-    pos: [0, 10.85, 12.15],
-    target: [0, 15.25, 28.2],
-    fov: 54,
-    zone: "mezzanine",
-    eyeH: 1.65
+  {
+    pos: [-16, 13.5, 22],
+    att: [5.6, 1.8, 14.5],
+    stop: { id: "nave-right", index: 2, label: "03/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u53F3\u5217" }
   },
-  stainedGlass: {
-    id: "stainedGlass",
-    label: "\u82B1\u7A97\u5149\u5F71",
-    pos: [-7.6, 3.1, 8.8],
-    target: [10.8, 14, -1.5],
-    fov: 48,
-    zone: "ground",
-    eyeH: 1.65
+  {
+    pos: [0, 17.5, 40.5],
+    att: [0, 11.5, 27],
+    stop: { id: "organ", index: 3, label: "04/06 \xB7 \u7BA1\u98CE\u7434\u697C\u5ECA" }
   },
-  spiralWell: {
-    id: "spiralWell",
-    label: "\u87BA\u65CB\u9636\u68AF",
-    pos: [0, 3.05, 25.4],
-    target: [0, 4.1, -4],
-    fov: 56,
-    zone: "ground",
-    eyeH: 1.65
+  {
+    pos: [8.5, 19.5, 2],
+    att: [0, 17.5, -4],
+    stop: { id: "vault", index: 4, label: "05/06 \xB7 \u661F\u5F62\u62F1\u9876\u4EF0\u89D2" }
+  },
+  {
+    pos: [7, 12.5, -8.5],
+    att: [0, 4.9, -20.5],
+    stop: { id: "painting", index: 5, label: "06/06 \xB7 \u672A\u7ADF\u4E4B\u4F5C" }
+  },
+  {
+    pos: OVERVIEW_POS.toArray(),
+    att: OVERVIEW_TARGET.toArray(),
+    stop: { id: "overview", index: -1, label: "\u5168\u666F\u4FEF\u77B0 \xB7 \u5256\u5207\u6C99\u76D8" }
   }
-};
-function computeYawPitch(posVec, tgtVec) {
-  const dx = tgtVec.x - posVec.x;
-  const dy = tgtVec.y - posVec.y;
-  const dz = tgtVec.z - posVec.z;
-  const horiz = Math.hypot(dx, dz) || 1e-5;
-  return {
-    yaw: Math.atan2(-dx, -dz),
-    pitch: Zn.clamp(Math.atan2(dy, horiz), -1.56, 1.25)
-  };
-}
-function shortestAngleDiff(targetAngle, currentAngle) {
-  let d2 = (targetAngle - currentAngle) % (Math.PI * 2);
-  if (d2 > Math.PI) d2 -= Math.PI * 2;
-  if (d2 < -Math.PI) d2 += Math.PI * 2;
-  return d2;
-}
-function createCameraController(camera, domElement, collider, { onMaterializeStep, onDiveStep, onIntroStep, onStageChange }) {
-  camera.rotation.order = "YXZ";
+];
+var AUTOPLAY_DURATION = 30;
+function createCameraController(camera, domElement, _collider, { onMaterializeStep, onTourStep, onStageChange }) {
   let stage = "loading";
+  let reducedMotion = false;
   let matElapsed = 0;
   let matFrozen = false;
-  const MAT_DURATION = 1.35;
-  let diveElapsed = 0;
-  let diveFrozen = false;
-  const DIVE_DURATION = 2.4;
-  let lookElapsed = 0;
-  const LOOK_HOLD_DURATION = 1;
-  let igniteElapsed = 0;
-  const IGNITE_DURATION = 2.5;
-  let reducedElapsed = 0;
-  const REDUCED_DURATION = 0.6;
-  let reducedMotion = false;
-  let yaw = 0;
-  let pitch = -1.555;
-  let targetYaw = 0;
-  let targetPitch = -1.555;
-  let desiredFov = 54;
-  const roamPos = new Ci(0, 15.8, 18);
-  const vel = new Ci();
-  const moveState = { zone: "ground", footY: 0, stairTheta: 0.24 * Math.PI };
-  let eyeH = 1.6;
-  let targetEyeH = 1.6;
-  const divePosCurve = new Jh([
-    new Ci(0, 15.8, 18),
-    new Ci(0, 10.6, 18),
-    new Ci(0, 5.2, 17.6),
-    new Ci(0, 2.4, 14.5),
-    new Ci(0, 1.6, 12)
-  ]);
-  const sovereignYP = computeYawPitch(
-    new Ci(...PRESETS.sovereign.pos),
-    new Ci(...PRESETS.sovereign.target)
+  const MAT_DURATION = 1.6;
+  let tourElapsed = 0;
+  let tourPaused = false;
+  const _pos = new Ci();
+  const _look = new Ci();
+  const _prev = new Ci();
+  const _dir = new Ci();
+  const tourPosCurve = new Jh(
+    TOUR_KF.map((k2) => new Ci(...k2.pos)),
+    false,
+    "centripetal",
+    0.5
   );
+  tourPosCurve.arcLengthDivisions = 1600;
+  const tourAttCurve = new Jh(
+    TOUR_KF.map((k2) => new Ci(...k2.att)),
+    false,
+    "centripetal",
+    0.5
+  );
+  tourAttCurve.arcLengthDivisions = 1600;
+  const CURVE_DIVS = 1200;
+  const bakedPos = [];
+  const bakedAtt = [];
+  for (let k2 = 0; k2 <= CURVE_DIVS; k2 += 1) {
+    const u2 = k2 / CURVE_DIVS;
+    bakedPos.push(tourPosCurve.getPoint(u2));
+    bakedAtt.push(tourAttCurve.getPoint(u2));
+  }
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 1; i < CURVE_DIVS; i += 1) {
+      bakedPos[i].lerp(bakedPos[i - 1].clone().add(bakedPos[i + 1]).multiplyScalar(0.5), 0.34);
+      bakedAtt[i].lerp(bakedAtt[i - 1].clone().add(bakedAtt[i + 1]).multiplyScalar(0.5), 0.34);
+    }
+  }
+  const progressTable = new Float64Array(CURVE_DIVS + 1);
+  {
+    const ds = tourPosCurve.getLength() / CURVE_DIVS;
+    let accumT = 0;
+    for (let k2 = 1; k2 <= CURVE_DIVS; k2 += 1) {
+      const uMid = (k2 - 0.5) / CURVE_DIVS;
+      const pMid = bakedPos[k2].distanceTo(bakedPos[k2 - 1]);
+      const dAngRad = Math.acos(
+        Zn.clamp(_dir.copy(bakedAtt[k2]).sub(bakedPos[k2]).normalize().dot(
+          _prev.copy(bakedAtt[k2 - 1]).sub(bakedPos[k2 - 1]).normalize()
+        ), -1, 1)
+      );
+      const angPerMeter = dAngRad / Math.max(pMid, 0.01);
+      const edge = (0.42 + 0.58 * smooth01(0, 8, uMid * ds * CURVE_DIVS)) * (0.3 + 0.7 * smooth01(0, 10, 1 - uMid));
+      const turnCap = 0.05 / Math.max(angPerMeter, 8e-3);
+      accumT += ds / Math.max(0.35, edge * Math.min(1, turnCap));
+      progressTable[k2] = accumT;
+    }
+    const total = progressTable[CURVE_DIVS] || 1;
+    for (let k2 = 0; k2 <= CURVE_DIVS; k2 += 1) progressTable[k2] /= total;
+    progressTable[CURVE_DIVS] = 1;
+  }
+  function uFromProgress(rawT) {
+    const p2 = Zn.clamp(rawT, 0, 1);
+    if (p2 <= 0) return 0;
+    if (p2 >= 1) return 1;
+    let lo2 = 0;
+    let hi2 = CURVE_DIVS;
+    while (lo2 + 1 < hi2) {
+      const mid = lo2 + hi2 >> 1;
+      if (progressTable[mid] <= p2) lo2 = mid;
+      else hi2 = mid;
+    }
+    const span = progressTable[hi2] - progressTable[lo2];
+    const frac = span > 1e-9 ? (p2 - progressTable[lo2]) / span : 0;
+    return (lo2 + frac) / CURVE_DIVS;
+  }
+  const TOUR_STOPS = TOUR_KF.map((k2, idx) => {
+    if (!k2.stop) return null;
+    return { ...k2.stop, tStart: idx === 0 ? 0 : idx / (TOUR_KF.length - 1) };
+  }).filter(Boolean);
+  function getStopForProgress(rawT) {
+    let current = TOUR_STOPS[0];
+    for (let i = 0; i < TOUR_STOPS.length; i += 1) {
+      if (rawT >= TOUR_STOPS[i].tStart) current = TOUR_STOPS[i];
+    }
+    return current;
+  }
+  const target = OVERVIEW_TARGET.clone();
+  const desiredTarget = OVERVIEW_TARGET.clone();
+  const spherical = new gm();
+  const desiredSpherical = new gm();
+  function syncSphericalFromPos(posVec, tgtVec) {
+    const offset = _pos.copy(posVec).sub(tgtVec);
+    spherical.setFromVector3(offset);
+    spherical.phi = Zn.clamp(spherical.phi, PHI_MIN, PHI_MAX);
+    spherical.radius = Zn.clamp(spherical.radius, RADIUS_MIN, RADIUS_MAX);
+    desiredSpherical.copy(spherical);
+  }
+  syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
   let tweenActive = false;
   let tweenElapsed = 0;
-  const TWEEN_DURATION = 1.15;
-  let tweenCurve = null;
-  let tweenStartYaw = 0;
-  let tweenEndYaw = 0;
-  let tweenStartPitch = 0;
-  let tweenEndPitch = 0;
-  let tweenStartFov = 48;
-  let tweenEndFov = 48;
-  let tweenEndZone = "ground";
-  let tweenEndEyeH = 1.65;
+  const tweenStartPos = new Ci();
+  const tweenEndPos = new Ci();
+  const tweenStartTarget = new Ci();
+  const tweenEndTarget = new Ci();
   function setCameraFov(nextFov) {
     if (Math.abs(camera.fov - nextFov) > 0.04) {
       camera.fov = nextFov;
       camera.updateProjectionMatrix();
     }
   }
-  function emitIntro(ambient, lamps, corona, pools, painting, bloomBoost = 0) {
-    onIntroStep?.({ ambient, lamps, corona, pools, painting, bloomBoost });
-  }
-  function emitDarkIntro(ambient) {
-    emitIntro(ambient, [0, 0, 0, 0], 0, 0, 0, 0);
-  }
-  function applyLoadingPose(p01) {
-    const p2 = Zn.clamp(p01, 0, 1);
-    camera.position.set(0, 17.2 - p2 * 0.4, 18);
-    camera.rotation.set(-1.555, 0, 0);
-    setCameraFov(54);
-    onDiveStep?.({ motionBlur: 0 });
-  }
-  function applyMaterializeAt(m01) {
-    const m = Zn.clamp(m01, 0, 1);
-    camera.position.set(0, Zn.lerp(16.8, 15.8, smooth01(0, 1, m)), 18);
-    camera.rotation.set(-1.555, 0, 0);
-    setCameraFov(54);
-    const scanY = Zn.lerp(16.5, -1.4, smooth01(0, 0.96, m));
-    onMaterializeStep?.({ m, scanY });
-    onDiveStep?.({ motionBlur: 0 });
-    emitDarkIntro(0.65);
-  }
-  function applyDiveAt(t01) {
-    const u2 = Zn.clamp(t01, 0, 1);
-    const curveT = Zn.clamp(1 - Math.pow(1 - u2, 1.32), 0, 1);
-    camera.position.copy(divePosCurve.getPoint(curveT));
-    const divePitch = Zn.lerp(-1.555, 0.02, smooth01(0.38, 0.96, u2));
-    camera.rotation.set(divePitch, 0, 0);
-    const peakStretch = Math.sin(smooth01(0.06, 0.92, u2) * Math.PI);
-    setCameraFov(Zn.lerp(54, 50, u2) + peakStretch * 20);
-    const blur = Math.sin(smooth01(0.08, 0.9, u2) * Math.PI) * 0.58;
-    onDiveStep?.({ motionBlur: blur, u: u2 });
-    emitDarkIntro(0.55);
-  }
-  function applyLookAt(t01) {
-    const u2 = Zn.clamp(t01, 0, 1);
-    camera.position.set(...PRESETS.sovereign.pos);
-    camera.rotation.set(Zn.lerp(0.02, 1.1, smooth01(0, 1, u2)), 0, 0);
-    setCameraFov(Zn.lerp(50, 58, smooth01(0, 1, u2)));
-    onDiveStep?.({ motionBlur: 0 });
-    emitDarkIntro(Zn.lerp(0.55, 0.15, smooth01(0, 0.3, u2)));
-  }
-  function applyIgniteAt(seconds) {
-    const t2 = Zn.clamp(seconds, 0, IGNITE_DURATION);
-    const lamps = [0, 1, 2, 3].map((index) => smooth01(index * 0.35, index * 0.35 + 0.42, t2));
-    let bloomBoost = 0;
-    for (let index = 0; index < 4; index += 1) {
-      const d2 = (t2 - (index * 0.35 + 0.18)) / 0.11;
-      bloomBoost += Math.exp(-d2 * d2) * 0.085;
-    }
-    camera.position.set(...PRESETS.sovereign.pos);
-    const settle = smooth01(0.5, IGNITE_DURATION, t2);
-    camera.rotation.set(Zn.lerp(1.1, sovereignYP.pitch, settle), 0, 0);
-    setCameraFov(Zn.lerp(58, PRESETS.sovereign.fov, settle));
-    onDiveStep?.({ motionBlur: 0 });
-    emitIntro(
-      0.15 + 0.85 * smooth01(0.15, 2.05, t2),
-      lamps,
-      smooth01(1.35, 2.05, t2),
-      smooth01(0.55, 1.65, t2),
-      smooth01(1.8, 2.48, t2),
-      Math.min(0.2, bloomBoost)
-    );
-  }
   function setStage(next) {
     if (stage === next) return;
     stage = next;
     onStageChange?.(next);
   }
+  function emitTourProgress(rawT) {
+    const stop = getStopForProgress(rawT);
+    onTourStep?.({
+      progress: rawT,
+      paused: tourPaused,
+      stopIndex: stop.index,
+      stopId: stop.id,
+      stopLabel: stop.label
+    });
+  }
+  function applyOverviewPose(p01 = 1) {
+    const p2 = Zn.clamp(p01, 0, 1);
+    camera.position.set(
+      OVERVIEW_POS.x,
+      OVERVIEW_POS.y + (1 - p2) * 2.4,
+      OVERVIEW_POS.z + (1 - p2) * 3
+    );
+    camera.up.set(0, 1, 0);
+    camera.lookAt(OVERVIEW_TARGET);
+    setCameraFov(CINEMA_FOV);
+  }
+  function applyMaterializeAt(m01) {
+    const m = Zn.clamp(m01, 0, 1);
+    applyOverviewPose(1);
+    const scanY = Zn.lerp(20.5, -1.4, smooth01(0, 0.96, m));
+    onMaterializeStep?.({ m, scanY });
+  }
+  function applyTourAt(rawT) {
+    const clampedT = Zn.clamp(rawT, 0, 1);
+    const u2 = uFromProgress(clampedT);
+    const c2 = u2 * CURVE_DIVS;
+    const lo2 = Math.min(CURVE_DIVS - 1, Math.floor(c2));
+    const hi2 = lo2 + 1;
+    const frac = c2 - lo2;
+    _pos.copy(bakedPos[lo2]).lerp(bakedPos[hi2], frac);
+    _look.copy(bakedAtt[lo2]).lerp(bakedAtt[hi2], frac);
+    camera.position.copy(_pos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(_look);
+    setCameraFov(CINEMA_FOV);
+    emitTourProgress(clampedT);
+  }
+  const activePointers = /* @__PURE__ */ new Map();
+  let lastPinchDist = null;
+  let isDragging = false;
+  let prevDrag = { x: 0, y: 0 };
+  let downX = 0;
+  let downY = 0;
+  let movedDistance = 0;
+  let lastWasClick = false;
+  function onPointerDown(e) {
+    if (stage === "loading" || stage === "materialize") {
+      skipToExplore();
+      return;
+    }
+    if (stage === "autoplay") {
+      interruptTourToExplore();
+    }
+    if (stage !== "explore") return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      isDragging = true;
+      prevDrag = { x: e.clientX, y: e.clientY };
+      downX = e.clientX;
+      downY = e.clientY;
+      movedDistance = 0;
+      domElement.setPointerCapture?.(e.pointerId);
+    }
+    lastPinchDist = null;
+    lastWasClick = false;
+  }
+  function onPointerMove(e) {
+    if (stage !== "explore") return;
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (activePointers.size === 2) {
+      const pts = Array.from(activePointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastPinchDist !== null) {
+        const delta = lastPinchDist - dist;
+        desiredSpherical.radius = Zn.clamp(
+          desiredSpherical.radius + delta * 0.09,
+          RADIUS_MIN,
+          RADIUS_MAX
+        );
+      }
+      lastPinchDist = dist;
+      tweenActive = false;
+      return;
+    }
+    if (isDragging) {
+      const dx = e.clientX - prevDrag.x;
+      const dy = e.clientY - prevDrag.y;
+      prevDrag = { x: e.clientX, y: e.clientY };
+      movedDistance += Math.hypot(dx, dy);
+      if (Math.abs(dx) + Math.abs(dy) > 1.5) tweenActive = false;
+      desiredSpherical.theta -= dx * 52e-4;
+      desiredSpherical.phi = Zn.clamp(desiredSpherical.phi - dy * 45e-4, PHI_MIN, PHI_MAX);
+    }
+  }
+  function onPointerUp(e) {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) lastPinchDist = null;
+    if (activePointers.size === 0) {
+      isDragging = false;
+      lastWasClick = movedDistance < 6 && Math.hypot(e.clientX - downX, e.clientY - downY) < 6;
+      domElement.releasePointerCapture?.(e.pointerId);
+    }
+  }
+  function onKeyDown() {
+    if (stage === "loading" || stage === "materialize") skipToExplore();
+    else if (stage === "autoplay") skipTour();
+  }
+  domElement.addEventListener("pointerdown", onPointerDown);
+  domElement.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
+  window.addEventListener("keydown", onKeyDown);
   function setLoadingProgress(p01) {
     setStage("loading");
-    matFrozen = false;
-    diveFrozen = false;
-    tweenActive = false;
-    applyLoadingPose(p01);
+    applyOverviewPose(Zn.clamp(p01, 0, 1));
   }
-  function startMaterializeAndDive() {
+  function startMaterialize() {
     reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     setStage("materialize");
     matElapsed = 0;
     matFrozen = false;
-    diveElapsed = 0;
-    diveFrozen = false;
-    lookElapsed = 0;
-    igniteElapsed = 0;
-    reducedElapsed = 0;
     tweenActive = false;
     applyMaterializeAt(0);
   }
   function setMaterializeProgress(m01) {
     setStage("materialize");
     matFrozen = true;
-    diveFrozen = false;
     tweenActive = false;
     matElapsed = Zn.clamp(m01, 0, 1) * MAT_DURATION;
     applyMaterializeAt(m01);
   }
-  function startDive() {
-    setStage("dive");
-    diveElapsed = 0;
-    diveFrozen = false;
+  function startTour() {
+    setStage("autoplay");
+    tourElapsed = 0;
+    tourPaused = false;
     tweenActive = false;
-    applyDiveAt(0);
+    applyTourAt(0);
   }
-  function startLook() {
-    lookElapsed = 0;
-    setStage("lookup");
-    applyLookAt(0);
-  }
-  function startIgnite() {
-    igniteElapsed = 0;
-    setStage("ignite");
-    applyIgniteAt(0);
-  }
-  function startReducedFade() {
-    reducedElapsed = 0;
-    setStage("reduced");
-    camera.position.set(...PRESETS.sovereign.pos);
-    camera.rotation.set(sovereignYP.pitch, sovereignYP.yaw, 0);
-    setCameraFov(PRESETS.sovereign.fov);
-    emitIntro(0.15, [0, 0, 0, 0], 0, 0, 0, 0);
-  }
-  function setDiveTime(sec) {
-    setStage("dive");
-    matFrozen = false;
-    diveFrozen = true;
+  function seekTour(progress01 = 0) {
+    setStage("autoplay");
+    tourPaused = true;
     tweenActive = false;
-    diveElapsed = Zn.clamp(sec, 0, DIVE_DURATION);
-    applyDiveAt(diveElapsed / DIVE_DURATION);
+    tourElapsed = Zn.clamp(progress01, 0, 1) * AUTOPLAY_DURATION;
+    applyTourAt(Zn.clamp(progress01, 0, 1));
+    return getTourState();
   }
-  function finishDiveToExplore() {
-    const sov = PRESETS.sovereign;
-    roamPos.set(...sov.pos);
-    moveState.zone = "ground";
-    moveState.footY = 0;
-    moveState.stairTheta = 0.24 * Math.PI;
-    eyeH = sov.eyeH;
-    targetEyeH = sov.eyeH;
-    yaw = sovereignYP.yaw;
-    targetYaw = sovereignYP.yaw;
-    pitch = sovereignYP.pitch;
-    targetPitch = sovereignYP.pitch;
-    desiredFov = sov.fov;
-    vel.set(0, 0, 0);
+  function pauseTour(paused = true) {
+    if (stage !== "autoplay") return false;
+    tourPaused = Boolean(paused);
+    const rawT = Zn.clamp(tourElapsed / AUTOPLAY_DURATION, 0, 1);
+    emitTourProgress(rawT);
+    return tourPaused;
+  }
+  function skipTour() {
+    if (stage !== "autoplay") return;
+    tourPaused = false;
+    enterExplore(true);
+  }
+  function skipToExplore() {
+    if (stage === "loading" || stage === "materialize") {
+      finishMaterializeVisuals();
+    }
+    if (stage === "loading") {
+      enterExplore(true);
+    } else if (stage === "materialize") {
+      enterExplore(true);
+    } else if (stage === "autoplay") {
+      skipTour();
+    }
+  }
+  function finishMaterializeVisuals() {
+    onMaterializeStep?.({ m: 1, scanY: -2 });
+  }
+  function interruptTourToExplore() {
+    if (stage !== "autoplay") return;
+    const forward = _dir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const fallbackTarget = _look.copy(camera.position).addScaledVector(forward, 22);
+    fallbackTarget.y = Zn.clamp(fallbackTarget.y, 1.2, 16);
+    stage = "explore";
+    tourPaused = false;
     tweenActive = false;
-    camera.position.copy(roamPos);
-    camera.rotation.set(pitch, yaw, 0);
-    setCameraFov(desiredFov);
-    onDiveStep?.({ motionBlur: 0 });
-    emitIntro(1, [1, 1, 1, 1], 1, 1, 1, 0);
-    setStage("explore");
+    setCameraFov(CINEMA_FOV);
+    target.copy(fallbackTarget);
+    desiredTarget.copy(fallbackTarget);
+    syncSphericalFromPos(camera.position, fallbackTarget);
+    onStageChange?.("explore");
   }
-  function focusPose(posArr, targetArr, instant = false, fov = 44, endZone = "ground", endEye = 1.65) {
-    setStage("explore");
-    const endPos = new Ci(...posArr);
-    const tgtVec = new Ci(...targetArr);
-    const endYP = computeYawPitch(endPos, tgtVec);
-    onDiveStep?.({ motionBlur: 0 });
-    if (instant) {
+  function enterExplore(snap = false) {
+    stage = "explore";
+    tourPaused = false;
+    tweenActive = false;
+    setCameraFov(CINEMA_FOV);
+    if (snap) {
+      target.copy(OVERVIEW_TARGET);
+      desiredTarget.copy(OVERVIEW_TARGET);
+      camera.position.copy(OVERVIEW_POS);
+      syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(target);
+    } else {
+      focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
+    }
+    onStageChange?.("explore");
+  }
+  function focusPose(camPosArr, camTargetArr, snap = false, fov = CINEMA_FOV) {
+    if (stage !== "explore") {
+      stage = "explore";
+      tourPaused = false;
       tweenActive = false;
-      roamPos.copy(endPos);
-      moveState.zone = endZone;
-      moveState.footY = endZone === "mezzanine" ? 9.2 : 0;
-      eyeH = endEye;
-      targetEyeH = endEye;
-      collider.resolvePosition(roamPos, moveState);
-      yaw = endYP.yaw;
-      targetYaw = endYP.yaw;
-      pitch = endYP.pitch;
-      targetPitch = endYP.pitch;
-      desiredFov = fov;
-      camera.position.copy(roamPos);
-      camera.rotation.set(pitch, yaw, 0);
-      setCameraFov(desiredFov);
+      onStageChange?.("explore");
+    }
+    setCameraFov(fov);
+    const nextPos = _pos.set(camPosArr[0], camPosArr[1], camPosArr[2]);
+    const nextTgt = _look.set(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
+    if (snap) {
+      tweenActive = false;
+      target.copy(nextTgt);
+      desiredTarget.copy(nextTgt);
+      camera.position.copy(nextPos);
+      syncSphericalFromPos(nextPos, nextTgt);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(target);
       return;
     }
-    tweenActive = true;
+    tweenStartPos.copy(camera.position);
+    tweenStartTarget.copy(target);
+    tweenEndPos.copy(nextPos);
+    tweenEndTarget.copy(nextTgt);
     tweenElapsed = 0;
-    tweenCurve = collider.buildSafeTweenCurve(roamPos, endPos);
-    tweenStartYaw = yaw;
-    tweenEndYaw = endYP.yaw;
-    tweenStartPitch = pitch;
-    tweenEndPitch = endYP.pitch;
-    tweenStartFov = camera.fov;
-    tweenEndFov = fov;
-    tweenEndZone = endZone;
-    tweenEndEyeH = endEye;
+    tweenActive = true;
   }
-  function goToPreset(presetKey, instant = false) {
-    const p2 = PRESETS[presetKey] || PRESETS.sovereign;
-    focusPose(p2.pos, p2.target, instant, p2.fov, p2.zone, p2.eyeH);
-    return p2;
-  }
-  const keys = /* @__PURE__ */ new Set();
-  let dragging = false;
-  let downX = 0;
-  let downY = 0;
-  let prevX = 0;
-  let prevY = 0;
-  let movedDistance = 0;
-  let lastWasClick = false;
-  function isIntroStage() {
-    return stage === "materialize" || stage === "dive" || stage === "lookup" || stage === "ignite" || stage === "reduced";
-  }
-  domElement.addEventListener("pointerdown", (e) => {
-    if (isIntroStage()) {
-      finishDiveToExplore();
-      return;
-    }
-    if (stage !== "explore") return;
-    dragging = true;
-    downX = prevX = e.clientX;
-    downY = prevY = e.clientY;
-    movedDistance = 0;
-    domElement.setPointerCapture?.(e.pointerId);
-  });
-  window.addEventListener("pointermove", (e) => {
-    if (!dragging || stage !== "explore") return;
-    const dx = e.clientX - prevX;
-    const dy = e.clientY - prevY;
-    prevX = e.clientX;
-    prevY = e.clientY;
-    movedDistance += Math.hypot(dx, dy);
-    if (Math.abs(dx) + Math.abs(dy) > 1.5) tweenActive = false;
-    targetYaw += dx * 38e-4;
-    targetPitch = Zn.clamp(targetPitch + dy * 32e-4, -1.22, 1.22);
-  });
-  window.addEventListener("pointerup", (e) => {
-    if (!dragging) return;
-    dragging = false;
-    lastWasClick = movedDistance < 6 && Math.hypot(e.clientX - downX, e.clientY - downY) < 6;
-    domElement.releasePointerCapture?.(e.pointerId);
-  });
-  window.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (isIntroStage()) {
-      finishDiveToExplore();
-      return;
-    }
-    keys.add(e.code);
-  });
-  window.addEventListener("keyup", (e) => {
-    keys.delete(e.code);
-  });
-  window.addEventListener("blur", () => {
-    keys.clear();
-    dragging = false;
-  });
   function zoomBy(deltaY) {
     if (stage !== "explore") return;
-    desiredFov = Zn.clamp(desiredFov + deltaY * 0.016, 30, 62);
+    desiredSpherical.radius = Zn.clamp(
+      desiredSpherical.radius + deltaY * 0.03,
+      RADIUS_MIN,
+      RADIUS_MAX
+    );
+    tweenActive = false;
   }
+  function getTourState() {
+    const rawT = Zn.clamp(tourElapsed / AUTOPLAY_DURATION, 0, 1);
+    const effectiveT = stage === "autoplay" ? rawT : 1;
+    const stop = getStopForProgress(effectiveT);
+    return {
+      active: stage === "autoplay",
+      paused: tourPaused,
+      progress: effectiveT,
+      stopIndex: stop.index,
+      stopId: stop.id,
+      stopLabel: stop.label,
+      stage,
+      fov: +camera.fov.toFixed(2)
+    };
+  }
+  const _offset = new Ci();
   function update(dt2) {
     if (stage === "loading") return;
     if (stage === "materialize") {
@@ -15433,112 +15691,522 @@ function createCameraController(camera, domElement, collider, { onMaterializeSte
         const m = Zn.clamp(matElapsed / MAT_DURATION, 0, 1);
         applyMaterializeAt(m);
         if (matElapsed >= MAT_DURATION) {
-          if (reducedMotion) startReducedFade();
-          else startDive();
+          if (reducedMotion) enterExplore(true);
+          else startTour();
         }
       }
       return;
     }
-    if (stage === "dive") {
-      if (!diveFrozen) {
-        diveElapsed += dt2;
-        applyDiveAt(diveElapsed / DIVE_DURATION);
-        if (diveElapsed >= DIVE_DURATION) startLook();
+    if (stage === "autoplay") {
+      if (!tourPaused) {
+        tourElapsed += dt2;
+        const rawT = Math.min(1, tourElapsed / AUTOPLAY_DURATION);
+        applyTourAt(rawT);
+        if (rawT >= 1) enterExplore(true);
       }
       return;
     }
-    if (stage === "lookup") {
-      lookElapsed += dt2;
-      applyLookAt(lookElapsed / LOOK_HOLD_DURATION);
-      if (lookElapsed >= LOOK_HOLD_DURATION) startIgnite();
-      return;
-    }
-    if (stage === "ignite") {
-      igniteElapsed += dt2;
-      applyIgniteAt(igniteElapsed);
-      if (igniteElapsed >= IGNITE_DURATION) finishDiveToExplore();
-      return;
-    }
-    if (stage === "reduced") {
-      reducedElapsed += dt2;
-      const p2 = smooth01(0, REDUCED_DURATION, reducedElapsed);
-      emitIntro(0.15 + 0.85 * p2, [p2, p2, p2, p2], p2, p2, p2, 0);
-      if (reducedElapsed >= REDUCED_DURATION) finishDiveToExplore();
-      return;
-    }
-    if (tweenActive && tweenCurve) {
+    if (tweenActive) {
       tweenElapsed += dt2;
-      const u2 = Zn.clamp(tweenElapsed / TWEEN_DURATION, 0, 1);
-      const ease = u2 * u2 * u2 * (u2 * (u2 * 6 - 15) + 10);
-      roamPos.copy(tweenCurve.getPoint(ease));
-      yaw = tweenStartYaw + shortestAngleDiff(tweenEndYaw, tweenStartYaw) * ease;
-      pitch = Zn.lerp(tweenStartPitch, tweenEndPitch, ease);
-      targetYaw = yaw;
-      targetPitch = pitch;
-      desiredFov = Zn.lerp(tweenStartFov, tweenEndFov, ease);
-      camera.position.copy(roamPos);
-      camera.rotation.set(pitch, yaw, 0);
-      setCameraFov(desiredFov);
-      if (u2 >= 1) {
-        tweenActive = false;
-        moveState.zone = tweenEndZone;
-        moveState.footY = tweenEndZone === "mezzanine" ? 9.2 : 0;
-        eyeH = tweenEndEyeH;
-        targetEyeH = tweenEndEyeH;
-      }
+      const raw = Math.min(1, tweenElapsed / TWEEN_DURATION);
+      const e = raw * raw * raw * (raw * (raw * 6 - 15) + 10);
+      camera.position.lerpVectors(tweenStartPos, tweenEndPos, e);
+      camera.position.y += Math.sin(e * Math.PI) * 1.4;
+      target.lerpVectors(tweenStartTarget, tweenEndTarget, e);
+      desiredTarget.copy(target);
+      syncSphericalFromPos(camera.position, target);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(target);
+      if (raw >= 1) tweenActive = false;
       return;
     }
-    const fwdIn = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-    const sideIn = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-    const sprint = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.55 : 1;
-    const rotDamp = 1 - Math.exp(-dt2 * 14);
-    yaw += shortestAngleDiff(targetYaw, yaw) * rotDamp;
-    pitch += (targetPitch - pitch) * rotDamp;
-    if (fwdIn !== 0 || sideIn !== 0) {
-      targetEyeH = 1.65;
-      const fwdX = -Math.sin(yaw);
-      const fwdZ = -Math.cos(yaw);
-      const rightX = Math.cos(yaw);
-      const rightZ = -Math.sin(yaw);
-      let wishX = fwdX * fwdIn + rightX * sideIn;
-      let wishZ = fwdZ * fwdIn + rightZ * sideIn;
-      const len = Math.hypot(wishX, wishZ) || 1;
-      wishX /= len;
-      wishZ /= len;
-      const speed = 6.2 * sprint;
-      const accelDamp = 1 - Math.exp(-dt2 * 10);
-      vel.x += (wishX * speed - vel.x) * accelDamp;
-      vel.z += (wishZ * speed - vel.z) * accelDamp;
-    } else {
-      const decelDamp = 1 - Math.exp(-dt2 * 12);
-      vel.x *= 1 - decelDamp;
-      vel.z *= 1 - decelDamp;
-    }
-    eyeH += (targetEyeH - eyeH) * (1 - Math.exp(-dt2 * 7));
-    roamPos.x += vel.x * dt2;
-    roamPos.z += vel.z * dt2;
-    collider.resolvePosition(roamPos, moveState);
-    roamPos.y = Math.min(23.5, moveState.footY + eyeH);
-    camera.position.copy(roamPos);
-    camera.rotation.set(pitch, yaw, 0);
-    if (Math.abs(camera.fov - desiredFov) > 0.04) {
-      camera.fov += (desiredFov - camera.fov) * (1 - Math.exp(-dt2 * 10));
-      camera.updateProjectionMatrix();
-    }
+    const damping = Math.min(1, dt2 * 7.5);
+    spherical.theta += (desiredSpherical.theta - spherical.theta) * damping;
+    spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
+    spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
+    target.lerp(desiredTarget, damping);
+    _offset.setFromSpherical(spherical);
+    camera.position.copy(target).add(_offset);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(target);
+  }
+  function dispose() {
+    domElement.removeEventListener("pointerdown", onPointerDown);
+    domElement.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+    window.removeEventListener("keydown", onKeyDown);
   }
   return {
-    getStage: () => stage,
-    getMoveZone: () => moveState.zone,
-    wasClick: () => lastWasClick,
-    setLoadingProgress,
-    startMaterializeAndDive,
+    OVERVIEW_POS: OVERVIEW_POS.toArray(),
+    OVERVIEW_TARGET: OVERVIEW_TARGET.toArray(),
+    startMaterialize,
     setMaterializeProgress,
-    startDive,
-    setDiveTime,
-    finishDiveToExplore,
-    goToPreset,
+    seekTour,
+    pauseTour,
+    skipTour,
+    interruptTourToExplore,
+    enterExplore,
     focusPose,
     zoomBy,
+    getTourStops: () => TOUR_STOPS.map(({ id: id2, index, label, tStart }) => ({ id: id2, index, label, tStart })),
+    getTourState,
+    setLoadingProgress,
+    update,
+    getStage: () => stage,
+    wasClick: () => lastWasClick,
+    dispose
+  };
+}
+
+// src/heroine.js
+var CHIBI_W = 72;
+var CHIBI_H = 88;
+var CX = 36;
+var CHIBI_PAL = {
+  ".": null,
+  K: "#281c3d",
+  // hair (silver bob in cathedral moonlight)
+  H: "#ffffff",
+  S: "#e4e9f6",
+  M: "#b6c0e0",
+  D: "#8791bf",
+  E: "#666fa1",
+  // skin
+  f: "#fff2e8",
+  s: "#ffdccb",
+  c: "#f3b8a0",
+  b: "#ff97ad",
+  m: "#7d3446",
+  r: "#e8687f",
+  // eyes: lash, amber, gold, pale gold, blue rim
+  L: "#2b1b2e",
+  o: "#7a4716",
+  y: "#e7a12a",
+  Y: "#ffd65a",
+  j: "#fff2a6",
+  u: "#7cc0ff",
+  w: "#ffffff",
+  // gold star clips
+  G: "#ffe07a",
+  g: "#c98a2a",
+  W: "#ffffff",
+  // coat (deep navy with silver trim, cathedral uniform)
+  B: "#5c80f2",
+  T: "#2e50d2",
+  t: "#1f379f",
+  d: "#16246c",
+  Z: "#e1e6f3",
+  z: "#9aa3c6",
+  // dress / bow / socks
+  V: "#ffffff",
+  v: "#d4dbf1",
+  p: "#a9b3d8",
+  J: "#2f6bff",
+  // loafers
+  N: "#1d1c2a",
+  n: "#4c4b63"
+};
+var layer = () => Array.from({ length: CHIBI_H }, () => Array(CHIBI_W).fill("."));
+var inB = (x, y2) => x >= 0 && y2 >= 0 && x < CHIBI_W && y2 < CHIBI_H;
+var set = (g2, x, y2, ch2) => {
+  if (inB(x, y2)) g2[y2][x] = ch2;
+};
+var get = (g2, x, y2) => inB(x, y2) ? g2[y2][x] : ".";
+var mirrorRow = (r) => r.split("").reverse().join("");
+function eachEllipse(cx, cy, rx, ry, fn) {
+  for (let y2 = Math.floor(cy - ry); y2 <= Math.ceil(cy + ry); y2++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const r = ((x - cx) / rx) ** 2 + ((y2 - cy) / ry) ** 2;
+      if (r <= 1) fn(x, y2, Math.sqrt(r));
+    }
+  }
+}
+function stamp(g2, rows, ox, oy, mirror = false) {
+  rows.forEach((row, y2) => {
+    const src = mirror ? mirrorRow(row) : row;
+    for (let x = 0; x < src.length; x++) if (src[x] !== ".") set(g2, ox + x, oy + y2, src[x]);
+  });
+}
+function outline(g2, ch2 = "K") {
+  const marks = [];
+  for (let y2 = 0; y2 < CHIBI_H; y2++) {
+    for (let x = 0; x < CHIBI_W; x++) {
+      if (g2[y2][x] !== ".") continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => get(g2, x + dx, y2 + dy) !== "." && get(g2, x + dx, y2 + dy) !== ch2)) marks.push([x, y2]);
+    }
+  }
+  for (const [x, y2] of marks) g2[y2][x] = ch2;
+  return g2;
+}
+function over(dst, src, dx = 0, dy = 0) {
+  for (let y2 = 0; y2 < CHIBI_H; y2++) {
+    for (let x = 0; x < CHIBI_W; x++) if (src[y2][x] !== ".") set(dst, x + dx, y2 + dy, src[y2][x]);
+  }
+}
+function line(g2, x0, y0, x1, y1, fn) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= n; i++) fn(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), i / n);
+}
+var EYE_ROW = 29;
+var EYE_L = 24;
+var EYE_R = 2 * CX - EYE_L - 8;
+var EYES = {
+  open: ["..LLLLL.", ".LLLLLLL", "LLwwyyLL", ".uowwyyu", ".uyyoyyu", ".uYYYYYu", ".uYjjwYu", "..ujjju.", "...uuu.."],
+  blink: ["........", "........", "........", "........", "........", "LLLLLLL.", ".LooooL.", "........", "........"]
+};
+var MOUTHS = { cat: ["m...m", ".mmm."] };
+var STAR_BIG = ["...g...", "...Gg..", "..GGGg.", "gGGWGGg", ".gGGGg.", "..gGg..", "...g..."];
+var STAR_SMALL = ["..g..", ".gGg.", "gGWGg", ".gGg.", "..g.."];
+var BANGS = [[19, 24, 22, 31], [25, 30, 28, 28], [31, 35, 33, 32], [36, 41, 39, 29], [42, 47, 45, 29], [48, 53, 50, 33]];
+var SIDE_L = { 16: 41, 17: 44, 18: 46, 19: 45, 20: 47, 21: 45, 22: 43 };
+var SIDE_R = { 50: 43, 51: 45, 52: 47, 53: 45, 54: 46, 55: 44, 56: 42, 57: 40 };
+function bangBottom(x) {
+  for (const [a, b, tx, ty] of BANGS) if (x >= a && x <= b) return ty - Math.floor(Math.abs(x - tx) * 1.4);
+  return 0;
+}
+function bangSplit(x) {
+  return BANGS.some(([a]) => a === x);
+}
+function headLayer(expression) {
+  const g2 = layer();
+  const capCX = CX, capCY = 24, capRX = 18.5, capRY = 17.5;
+  const faceCX = CX, faceCY = 31.5, faceRX = 14.5, faceRY = 12.5;
+  const hairTone = (x, y2) => {
+    const r = Math.sqrt(((x - capCX) / capRX) ** 2 + ((y2 - capCY) / capRY) ** 2);
+    if (y2 < 21 && r > 0.6 && r < 0.71 && x % 6 !== 0) return "H";
+    if (x === CX && y2 < 13) return "M";
+    if (bangSplit(x) && y2 > 12) return y2 > 25 ? "D" : "M";
+    if (x > 49) return y2 > 30 ? "M" : "S";
+    if (x < 22 && y2 > 28) return "M";
+    return "S";
+  };
+  eachEllipse(capCX, capCY, capRX, capRY, (x, y2) => set(g2, x, y2, hairTone(x, y2)));
+  for (const side of [SIDE_L, SIDE_R]) {
+    for (const [xs2, bot] of Object.entries(side)) {
+      const x = +xs2;
+      for (let y2 = 28; y2 <= bot; y2++) set(g2, x, y2, y2 >= bot - 1 ? "D" : x % 3 === 0 ? "M" : "S");
+    }
+  }
+  eachEllipse(faceCX, faceCY, faceRX, faceRY, (x, y2) => {
+    if (y2 <= bangBottom(x) || x < 22 || x > 50) return;
+    let ch2 = "f";
+    if (y2 === bangBottom(x) + 1) ch2 = "s";
+    else if (x > 46 || y2 > faceCY + faceRY - 2) ch2 = "s";
+    set(g2, x, y2, ch2);
+  });
+  stamp(g2, ["...SS", "..S..", "..S.."], 34, 4);
+  stamp(g2, STAR_BIG, 43, 11);
+  stamp(g2, STAR_SMALL, 47, 20);
+  const blink = expression === "blink";
+  stamp(g2, blink ? EYES.blink : EYES.open, EYE_L, EYE_ROW);
+  stamp(g2, blink ? EYES.blink : EYES.open, EYE_R, EYE_ROW, true);
+  stamp(g2, [".b.b", "b.b."], 23, 39);
+  stamp(g2, ["b.b.", ".b.b"], 45, 39);
+  stamp(g2, MOUTHS.cat, CX - 2, 40);
+  return outline(g2);
+}
+function lerpTable(table, y2) {
+  const keys = Object.keys(table).map(Number).sort((a, b) => a - b);
+  if (y2 <= keys[0]) return table[keys[0]];
+  for (let i = 1; i < keys.length; i++) {
+    if (y2 <= keys[i]) {
+      const k0 = keys[i - 1], k1 = keys[i];
+      return table[k0] + (table[k1] - table[k0]) * (y2 - k0) / (k1 - k0);
+    }
+  }
+  return table[keys[keys.length - 1]];
+}
+var COAT_HALF = { 44: 10, 46: 12, 50: 13, 56: 13, 62: 15, 66: 17, 70: 19 };
+var COAT_OPEN = { 44: 2, 50: 4, 58: 6, 70: 11 };
+var COAT_HEM = 70;
+function bodyLayer(sway = 0) {
+  const g2 = layer();
+  eachEllipse(CX, 46, 15, 4.5, (x, y2) => set(g2, x, y2, y2 < 45 ? "B" : "T"));
+  for (let y2 = 44; y2 <= COAT_HEM; y2++) {
+    const half = Math.round(lerpTable(COAT_HALF, y2));
+    const open = Math.round(lerpTable(COAT_OPEN, y2));
+    const swayY = y2 > 64 ? sway : 0;
+    const hemWave = y2 >= COAT_HEM - 2 ? Math.floor(y2 * 3 / 2) % 2 ? 1 : 0 : 0;
+    for (let x = CX - half + swayY; x <= CX + half + swayY + (y2 > 64 ? 2 : 0); x++) {
+      if (y2 === COAT_HEM && (x + hemWave) % 5 === 0) continue;
+      const rel = x - (CX + swayY);
+      let ch2 = "T";
+      if (rel < -half + 3) ch2 = "B";
+      if (rel > half - 3) ch2 = "t";
+      if (y2 >= COAT_HEM - 1) ch2 = "d";
+      if (Math.abs(rel) === open + 1) ch2 = "Z";
+      if (Math.abs(rel) <= open) {
+        if (y2 > 64) continue;
+        ch2 = y2 < 58 ? "V" : "v";
+      }
+      if (y2 === COAT_HEM - 2 && Math.abs(rel) > open + 1) ch2 = "Z";
+      set(g2, x, y2, ch2);
+    }
+  }
+  for (let y2 = 58; y2 <= 64; y2++) {
+    const half = Math.round(7 + (y2 - 58) * 0.6);
+    for (let x = CX - half; x <= CX + half; x++) set(g2, x, y2, (x - CX) % 3 === 0 ? "p" : y2 > 62 ? "v" : "V");
+  }
+  for (let y2 = 43; y2 <= 46; y2++) for (let x = CX - 4; x <= CX + 4; x++) set(g2, x, y2, x > CX + 2 ? "v" : "V");
+  line(g2, 24, 48, 48, 55, (x, y2, t2) => set(g2, x, y2, Math.round(t2 * 24) % 2 ? "Z" : "z"));
+  stamp(g2, ["..vVJVv..", ".VVvJvVV.", "VVv.V.vVV", ".v..V..v.", "...VVV...", "...VvV...", "..VV.VV..", "..V...V.."], CX - 4, 47);
+  stamp(g2, [".Z.", "ZZZ", ".Z."], 22, 62);
+  stamp(g2, [".Z.", "ZZZ", ".Z."], 49, 60);
+  return outline(g2);
+}
+function legsLayer(phase = 0) {
+  const g2 = layer();
+  const legs = [[CX - 8, phase === 1 ? -1 : 0], [CX + 4, phase === -1 ? -1 : 0]];
+  for (const [lx, lift] of legs) {
+    for (let y2 = 68; y2 <= 82; y2++) {
+      for (let x = lx; x <= lx + 4; x++) {
+        let ch2 = y2 < 75 ? x === lx + 4 ? "s" : "f" : x === lx + 4 ? "v" : "V";
+        if (y2 === 75) ch2 = "v";
+        set(g2, x, y2 + lift, ch2);
+      }
+    }
+    set(g2, lx + 1, 78 + lift, "u");
+    stamp(g2, [".NNNN.", "NnNNNN", "NNNNNNN"], lx - 1, 83 + lift);
+  }
+  return outline(g2);
+}
+function armDownLayer(side, dy = 0) {
+  const g2 = layer();
+  const sx = CX + side * 11, sy = 46 + dy;
+  const ex = CX + side * 16, ey = 61 + dy;
+  line(g2, sx, sy, ex, ey, (x, y2, t2) => {
+    const w2 = 2.5 + t2 * 1.2;
+    for (let o = -w2; o <= w2; o++) set(g2, Math.round(x + o), y2, side * o > 1 ? "t" : "T");
+  });
+  for (let o = -4; o <= 4; o++) set(g2, ex + o, ey, "Z");
+  for (let o = -3; o <= 3; o++) set(g2, ex + o, ey + 1, "V");
+  stamp(g2, [".ff.", "ffss", "fffs", ".ss."], ex - 2, ey + 2);
+  return outline(g2);
+}
+var CHIBI_POSES = {
+  idle: { body: 0, head: 0, legs: 0, sway: 0, armL: 0, armR: 0 },
+  walk1: { body: 0, head: 0, legs: 1, sway: -1, armL: -1, armR: 1 },
+  walk2: { body: -1, head: -1, legs: 0, sway: 0, armL: 0, armR: 0 },
+  walk3: { body: 0, head: 0, legs: -1, sway: 1, armL: 1, armR: -1 },
+  walk4: { body: -1, head: -1, legs: 0, sway: 0, armL: 0, armR: 0 }
+};
+function chibiFrameRows({ pose = "idle", expression = "open", mirror = false } = {}) {
+  const p2 = CHIBI_POSES[pose] || CHIBI_POSES.idle;
+  const out = layer();
+  over(out, legsLayer(p2.legs), 0, Math.min(0, p2.body));
+  over(out, armDownLayer(-1, p2.armL), 0, p2.body);
+  over(out, bodyLayer(p2.sway), 0, p2.body);
+  over(out, armDownLayer(1, p2.armR), 0, p2.body);
+  over(out, headLayer(expression), 0, p2.body + p2.head);
+  const rows = out.map((r) => r.join(""));
+  return mirror ? rows.map(mirrorRow) : rows;
+}
+var WALK_CYCLE = ["walk1", "walk2", "walk3", "walk4"];
+var WALK_FRAME_MS = 150;
+var IDLE_FRAME_MS = 380;
+var CHAR_HEIGHT_M = 1.42;
+var CHAR_PX = 88;
+var PX = CHAR_HEIGHT_M / CHAR_PX;
+var WALK_SPEED = 3.4;
+function createHeroine() {
+  const group = new jl();
+  group.name = "diorama-heroine";
+  const frames = [
+    chibiFrameRows({ pose: "idle", expression: "open" }),
+    chibiFrameRows({ pose: "idle", expression: "blink" }),
+    chibiFrameRows({ pose: "walk1" }),
+    chibiFrameRows({ pose: "walk2" }),
+    chibiFrameRows({ pose: "walk3" }),
+    chibiFrameRows({ pose: "walk4" }),
+    chibiFrameRows({ pose: "walk1", mirror: true }),
+    chibiFrameRows({ pose: "walk2", mirror: true }),
+    chibiFrameRows({ pose: "walk3", mirror: true }),
+    chibiFrameRows({ pose: "walk4", mirror: true })
+  ];
+  const atlasCanvas = document.createElement("canvas");
+  atlasCanvas.width = CHIBI_W;
+  atlasCanvas.height = CHIBI_H * frames.length;
+  const ctx = atlasCanvas.getContext("2d");
+  frames.forEach((rows, fi2) => {
+    for (let y2 = 0; y2 < rows.length; y2++) {
+      for (let x = 0; x < rows[y2].length; x++) {
+        const col = CHIBI_PAL[rows[y2][x]];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x, fi2 * CHIBI_H + y2, 1, 1);
+      }
+    }
+  });
+  const atlas = new Vh(atlasCanvas);
+  atlas.colorSpace = Je;
+  atlas.magFilter = gt;
+  atlas.minFilter = gt;
+  atlas.generateMipmaps = false;
+  atlas.wrapS = mt;
+  atlas.wrapT = mt;
+  atlas.repeat.set(1, 1 / frames.length);
+  const mat = new pd({
+    map: atlas,
+    color: new Kr("#ffffff"),
+    emissive: new Kr("#2a3050"),
+    emissiveMap: atlas,
+    emissiveIntensity: 0.16,
+    roughness: 0.9,
+    metalness: 0,
+    alphaTest: 0.5,
+    side: p
+  });
+  mat.customProgramCacheKey = () => "heroine_atlas_norm_v1";
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      `
+        #include <normal_fragment_begin>
+        normal = normalize((viewMatrix * vec4(0.0, 0.88, 0.47, 0.0)).xyz);
+        nonPerturbedNormal = normal;
+        `
+    ).replace(
+      "#include <lights_fragment_end>",
+      `
+        #include <lights_fragment_end>
+        float directLum = dot(reflectedLight.directDiffuse, vec3(0.299, 0.587, 0.114));
+        reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, vec3(directLum), 0.45);
+        float indirectLum = dot(reflectedLight.indirectDiffuse, vec3(0.299, 0.587, 0.114));
+        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, vec3(indirectLum), 0.35);
+        reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * 0.34);
+        `
+    );
+  };
+  const rigBillboard = new jl();
+  group.add(rigBillboard);
+  const planeW = CHIBI_W * PX;
+  const planeH = CHIBI_H * PX;
+  const spriteGeo = new ha(planeW, planeH);
+  spriteGeo.translate(0, planeH * 0.5 + 0.02, 0);
+  const sprite = new Bs(spriteGeo, mat);
+  sprite.name = "heroine-sprite";
+  sprite.castShadow = false;
+  sprite.receiveShadow = false;
+  sprite.position.z = 0.12;
+  rigBillboard.add(sprite);
+  function showFrame(index) {
+    const i = Zn.clamp(index | 0, 0, frames.length - 1);
+    atlas.offset.set(0, 1 - (i + 1) / frames.length);
+  }
+  const aoCanvas = document.createElement("canvas");
+  aoCanvas.width = 48;
+  aoCanvas.height = 48;
+  const aoCtx = aoCanvas.getContext("2d");
+  const aoGrad = aoCtx.createRadialGradient(24, 24, 2, 24, 24, 22);
+  aoGrad.addColorStop(0, "rgba(14, 20, 38, 0.68)");
+  aoGrad.addColorStop(0.55, "rgba(14, 20, 38, 0.34)");
+  aoGrad.addColorStop(1, "rgba(14, 20, 38, 0.0)");
+  aoCtx.fillStyle = aoGrad;
+  aoCtx.fillRect(0, 0, 48, 48);
+  const contactAoMat = new es({
+    map: new Vh(aoCanvas),
+    transparent: true,
+    opacity: 0.66,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1
+  });
+  const contactAoGeo = new ha(0.62, 0.46);
+  contactAoGeo.rotateX(-Math.PI / 2);
+  const contactAoMesh = new Bs(contactAoGeo, contactAoMat);
+  contactAoMesh.position.y = 0.03;
+  group.add(contactAoMesh);
+  const _toTarget = new Ci();
+  const moveState = { zone: "ground", footY: 0, stairTheta: 0.24 * Math.PI };
+  const simPos = new Ci(0, 0, 24);
+  const walkTarget = new Ci(0, 0, 24);
+  let hasTarget = false;
+  let walking = false;
+  let facingRight = true;
+  let collider = null;
+  function setCollider(c2) {
+    collider = c2;
+  }
+  function placeAt(x, z2, snap = false) {
+    simPos.set(x, 0, z2);
+    if (collider) {
+      moveState.zone = "ground";
+      moveState.footY = 0;
+      collider.resolvePosition(simPos, moveState);
+    }
+    simPos.y = 0;
+    walkTarget.copy(simPos);
+    hasTarget = false;
+    walking = false;
+    if (snap) group.position.set(simPos.x, simPos.y, simPos.z);
+  }
+  function walkTo(x, z2) {
+    walkTarget.set(x, 0, z2);
+    hasTarget = true;
+    walking = true;
+  }
+  function isWalking() {
+    return walking;
+  }
+  function getPosition(out) {
+    out.copy(simPos);
+    return out;
+  }
+  function update(dt2, elapsed, camera) {
+    if (camera) {
+      const dx = camera.position.x - simPos.x;
+      const dz = camera.position.z - simPos.z;
+      rigBillboard.rotation.y = Math.atan2(dx, dz);
+    }
+    if (walking && hasTarget) {
+      _toTarget.set(walkTarget.x - simPos.x, 0, walkTarget.z - simPos.z);
+      const dist = Math.hypot(_toTarget.x, _toTarget.z);
+      if (dist < 0.08) {
+        simPos.x = walkTarget.x;
+        simPos.z = walkTarget.z;
+        walking = false;
+      } else {
+        const step = Math.min(WALK_SPEED * dt2, dist);
+        _toTarget.x /= dist || 1;
+        _toTarget.z /= dist || 1;
+        simPos.x += _toTarget.x * step;
+        simPos.z += _toTarget.z * step;
+        if (camera) {
+          const cdx = camera.position.x - simPos.x;
+          const cdz = camera.position.z - simPos.z;
+          const len = Math.hypot(cdx, cdz) || 1;
+          const rx = cdz / len;
+          const rz = -cdx / len;
+          facingRight = _toTarget.x * rx + _toTarget.z * rz >= 0;
+        }
+      }
+      if (collider) {
+        const before = simPos.y;
+        collider.resolvePosition(simPos, moveState);
+        simPos.y = moveState.footY;
+        if (before === simPos.y) simPos.y = moveState.footY;
+      }
+    }
+    group.position.set(simPos.x, simPos.y, simPos.z);
+    if (walking) {
+      const step = Math.floor(elapsed * 1e3 / WALK_FRAME_MS);
+      const idx = facingRight ? 2 + step % WALK_CYCLE.length : 6 + step % WALK_CYCLE.length;
+      showFrame(idx);
+    } else {
+      const step = Math.floor(elapsed * 1e3 / IDLE_FRAME_MS);
+      showFrame(step % 6 === 5 ? 1 : 0);
+    }
+  }
+  showFrame(0);
+  group.position.copy(simPos);
+  return {
+    group,
+    setCollider,
+    placeAt,
+    walkTo,
+    isWalking,
+    getPosition,
     update
   };
 }
@@ -15549,12 +16217,18 @@ function createUIController({
   onSelectExhibit,
   onStepExhibit,
   onPresetSelect,
-  onToggleScrollMode,
-  onReplayDive
+  onToggleTourPause,
+  onSkipTour,
+  onReplayTour
 }) {
   const loadPctEl = document.getElementById("load-pct");
   const loadBarFillEl = document.getElementById("load-bar-fill");
   const pinsLayer = document.getElementById("pins-layer");
+  const tourBarEl = document.getElementById("tour-bar");
+  const tourStopLabelEl = document.getElementById("tour-stop-label");
+  const tourProgressFillEl = document.getElementById("tour-progress-fill");
+  const tourPauseBtn = document.getElementById("tour-pause-btn");
+  const tourSkipBtn = document.getElementById("tour-skip-btn");
   const dockEl = document.getElementById("exhibit-dock");
   const cardEl = document.getElementById("exhibit-card");
   const cardIndexEl = document.getElementById("card-index");
@@ -15568,14 +16242,9 @@ function createUIController({
   const cardPrevBtn = document.getElementById("card-prev-btn");
   const cardNextBtn = document.getElementById("card-next-btn");
   const presetButtons = {
-    sovereign: document.getElementById("btn-preset-sovereign"),
-    masterpiece: document.getElementById("btn-preset-masterpiece"),
-    mezzanine: document.getElementById("btn-preset-mezzanine"),
-    stainedGlass: document.getElementById("btn-preset-stainedglass"),
-    spiralWell: document.getElementById("btn-preset-spiral")
+    overview: document.getElementById("btn-preset-overview")
   };
-  const btnScrollMode = document.getElementById("btn-scroll-mode");
-  const btnReplay = document.getElementById("btn-replay-dive");
+  const btnReplay = document.getElementById("btn-replay-tour");
   const allExhibits = [CENTERPIECE, ...PROJECTS];
   const dockBtns = /* @__PURE__ */ new Map();
   const pinItems = [];
@@ -15648,6 +16317,23 @@ function createUIController({
       cardEl.setAttribute("aria-hidden", "true");
     }
   }
+  let lastTourLabel = "";
+  let lastTourPaused = null;
+  function updateTour({ progress = 0, paused = false, stopLabel = "" } = {}) {
+    if (tourStopLabelEl && stopLabel && stopLabel !== lastTourLabel) {
+      tourStopLabelEl.textContent = stopLabel;
+      lastTourLabel = stopLabel;
+    }
+    if (tourProgressFillEl) {
+      const ratio = Math.max(0, Math.min(1, progress));
+      tourProgressFillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+    if (tourPauseBtn && paused !== lastTourPaused) {
+      tourPauseBtn.textContent = paused ? "\u7EE7\u7EED" : "\u6682\u505C";
+      tourPauseBtn.setAttribute("aria-pressed", String(paused));
+      lastTourPaused = paused;
+    }
+  }
   function updatePins(camera, width, height, visible) {
     if (!pinsLayer) return;
     if (!visible) {
@@ -15660,14 +16346,14 @@ function createUIController({
       const item = pinItems[i];
       const dist = camera.position.distanceTo(item.anchor);
       projVec.copy(item.anchor).project(camera);
-      if (projVec.z < -1 || projVec.z > 1 || dist > 38) {
+      if (projVec.z < -1 || projVec.z > 1 || dist > 72) {
         item.el.style.opacity = "0";
         item.el.style.pointerEvents = "none";
         continue;
       }
       const x = (projVec.x * 0.5 + 0.5) * width;
       const y2 = (-projVec.y * 0.5 + 0.5) * height;
-      if (x < 36 || x > width - 36 || y2 < 68 || y2 > height - 76) {
+      if (x < 36 || x > width - 36 || y2 < 68 || y2 > height - 120) {
         item.el.style.opacity = "0";
         item.el.style.pointerEvents = "none";
       } else {
@@ -15688,13 +16374,11 @@ function createUIController({
       c2.item.el.style.transform = `translate3d(${c2.x.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
     }
   }
-  function syncScrollMode(tourEnabled) {
-    if (!btnScrollMode) return;
-    btnScrollMode.textContent = tourEnabled ? "\u6EDA\u8F6E \xB7 \u5DE1\u89C8\u5C55\u54C1" : "\u6EDA\u8F6E \xB7 \u89C6\u91CE\u7F29\u653E";
-    btnScrollMode.classList.toggle("is-active", Boolean(tourEnabled));
-  }
   function setStage(stage) {
     document.body.dataset.stage = stage;
+    if (tourBarEl) {
+      tourBarEl.classList.toggle("is-visible", stage === "autoplay");
+    }
   }
   cardCloseBtn?.addEventListener("click", () => {
     closeExhibit();
@@ -15708,10 +16392,11 @@ function createUIController({
       onPresetSelect?.(key);
     });
   });
-  btnScrollMode?.addEventListener("click", () => onToggleScrollMode?.());
+  tourPauseBtn?.addEventListener("click", () => onToggleTourPause?.());
+  tourSkipBtn?.addEventListener("click", () => onSkipTour?.());
   btnReplay?.addEventListener("click", () => {
     closeExhibit();
-    onReplayDive?.();
+    onReplayTour?.();
   });
   return {
     setLoadProgress,
@@ -15719,7 +16404,7 @@ function createUIController({
     showExhibit,
     closeExhibit,
     updatePins,
-    syncScrollMode,
+    updateTour,
     setStage
   };
 }
@@ -15734,6 +16419,40 @@ var smooth013 = (e0, e1, v) => {
   return t2 * t2 * (3 - 2 * t2);
 };
 var nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+function lightingForTourProgress(p2) {
+  return {
+    ambient: 0.15 + 0.85 * smooth013(0.02, 0.3, p2),
+    lamps: [
+      smooth013(0.1, 0.34, p2),
+      smooth013(0.2, 0.44, p2),
+      smooth013(0.3, 0.54, p2),
+      smooth013(0.4, 0.64, p2)
+    ],
+    corona: smooth013(0.44, 0.68, p2),
+    pools: smooth013(0.14, 0.6, p2),
+    painting: smooth013(0.7, 0.94, p2)
+  };
+}
+function exhibitDioramaPose(id2) {
+  if (id2 === CENTERPIECE.id) {
+    return {
+      camPos: [10.5, 6.8, -13.2],
+      camTarget: [0, 4.6, -20.5],
+      stand: [2.6, 0, -14.6]
+    };
+  }
+  const proj = PROJECTS.find((p2) => p2.id === id2);
+  if (!proj) return null;
+  const sign = proj.side === "left" ? -1 : 1;
+  const px2 = sign * 5.6;
+  const pz = proj.bayZ;
+  const approach = Math.sign(pz - 20) || -1;
+  return {
+    camPos: [-sign * 6.4, 5.4, pz + approach * 6.8],
+    camTarget: [px2, 1.5, pz],
+    stand: [-sign * 4.1, 0, pz + approach * 1.9]
+  };
+}
 async function init() {
   const canvas = document.getElementById("cathedral-canvas");
   let renderer;
@@ -15760,7 +16479,7 @@ async function init() {
   renderer.toneMappingExposure = 1.04;
   renderer.localClippingEnabled = true;
   const scene = new rc();
-  const camera = new Js(54, window.innerWidth / window.innerHeight, 0.12, 180);
+  const camera = new Js(24, window.innerWidth / window.innerHeight, 0.35, 220);
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);
   const { mats } = matFactory;
@@ -15776,10 +16495,11 @@ async function init() {
   const scanClipPlane = new ra(new Ci(0, 1, 0), -30);
   let ui2 = null;
   let cameraRig = null;
-  let scrollTourMode = false;
   let activeExhibitId = null;
   let hoveredExhibitId = null;
   let realLoadProgress = 0;
+  let heroine = null;
+  let lastTourLighting = null;
   let foundation = null;
   let gothicShell = null;
   let spiralStaircase = null;
@@ -15796,6 +16516,7 @@ async function init() {
     mats.wireframeLineMat.uniforms.uScanY.value = 30;
     mats.wireframeLineMat.uniforms.uWireProgress.value = smooth013(0, 0.96, p2);
     mats.wireframeLineMat.uniforms.uWireOpacity.value = 1;
+    lighting.setIntroVisuals({ ambient: 0.62, lamps: [0, 0, 0, 0], corona: 0, pools: 0, painting: 0 });
     ui2?.setLoadProgress(p2);
     cameraRig?.setLoadingProgress(p2);
   }
@@ -15814,12 +16535,14 @@ async function init() {
     onMaterializeStep({ m, scanY }) {
       applyMaterializeVisuals(m, scanY);
     },
-    onDiveStep({ motionBlur }) {
-      postfx.setMotionBlur(motionBlur || 0);
-    },
-    onIntroStep(introState) {
-      lighting.setIntroVisuals(introState);
-      postfx.setBloomBoost(introState.bloomBoost || 0);
+    onTourStep(info) {
+      if (!info) return;
+      ui2?.updateTour(info);
+      const lights = lightingForTourProgress(info.progress);
+      lighting.setIntroVisuals(lights);
+      lighting.setMaterializeProgress(1);
+      lastTourLighting = lights;
+      postfx.setBloomBoost(0.08 * smooth013(0.08, 0.5, info.progress));
     },
     onStageChange(stage) {
       ui2?.setStage(stage);
@@ -15837,9 +16560,8 @@ async function init() {
         solidWorldGroup.visible = true;
         lighting.setMaterializeProgress(1);
         if (stage === "explore") {
-          postfx.setMotionBlur(0);
           postfx.setBloomBoost(0);
-          lighting.setIntroVisuals({ ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
+          lighting.setIntroVisuals(lastTourLighting || { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
         }
       }
     }
@@ -15900,15 +16622,33 @@ async function init() {
     const dt2 = Math.min(0.05, rawDt);
     const elapsed = now * 1e-3;
     cameraRig.update(dt2);
+    heroine?.update(dt2, elapsed, camera);
     veiledPainting?.update(dt2, elapsed);
     pedestals?.update(dt2, elapsed);
     chandeliers?.update(dt2, elapsed, camera);
     organ?.update(dt2, elapsed);
+    gothicShell?.update(dt2, camera);
     lighting.update(dt2, elapsed, camera);
     renderAll();
   }
   requestAnimationFrame(animate);
-  const earlyUI = createUIController({ pinAnchors: {} });
+  const earlyUI = createUIController({
+    pinAnchors: {},
+    onSelectExhibit: () => {
+    },
+    onStepExhibit: () => {
+    },
+    onPresetSelect: () => {
+    },
+    onToggleScrollMode: () => {
+    },
+    onToggleTourPause: () => {
+    },
+    onSkipTour: () => {
+    },
+    onReplayTour: () => {
+    }
+  });
   ui2 = earlyUI;
   applyLoadingVisuals(0);
   const loadTasks = [
@@ -15984,7 +16724,16 @@ async function init() {
       }
     },
     {
-      weight: 10,
+      weight: 6,
+      run: () => {
+        heroine = createHeroine();
+        heroine.setCollider(collider);
+        heroine.placeAt(0, 24.5, true);
+        solidWorldGroup.add(heroine.group);
+      }
+    },
+    {
+      weight: 6,
       run: () => {
         lighting.setMaterializeProgress(1);
         solidWorldGroup.visible = true;
@@ -16022,7 +16771,8 @@ async function init() {
     organ,
     lighting,
     postfx,
-    collider
+    collider,
+    heroine
   };
   const exhibitOrder = [CENTERPIECE.id, ...PROJECTS.map((p2) => p2.id)];
   function selectExhibit(id2) {
@@ -16033,13 +16783,10 @@ async function init() {
       return;
     }
     ui2?.showExhibit(id2);
-    if (id2 === CENTERPIECE.id) {
-      ui2?.setActivePreset("masterpiece");
-      cameraRig.focusPose(CENTERPIECE.camPos, CENTERPIECE.camTarget, false, 42, "ground", 1.65);
-    } else {
-      ui2?.setActivePreset(null);
-      const pose = pedestals.getExhibitFocusPose(id2);
-      if (pose) cameraRig.focusPose(pose.camPos, pose.camTarget, false, 40, "ground", 1.65);
+    const pose = exhibitDioramaPose(id2);
+    if (pose) {
+      cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
+      heroine?.walkTo(pose.stand[0], pose.stand[2]);
     }
   }
   function stepExhibit(dir) {
@@ -16058,42 +16805,39 @@ async function init() {
       activeExhibitId = null;
       pedestals.setActiveExhibit(null, hoveredExhibitId);
       ui2?.setActivePreset(presetKey);
-      cameraRig.goToPreset(presetKey, false);
+      if (presetKey === "overview") {
+        cameraRig.enterExplore(false);
+      }
     },
-    onToggleScrollMode: () => {
-      scrollTourMode = !scrollTourMode;
-      ui2?.syncScrollMode(scrollTourMode);
+    onToggleTourPause: () => {
+      const st = cameraRig.getTourState();
+      cameraRig.pauseTour(!st.paused);
     },
-    onReplayDive: () => {
+    onSkipTour: () => {
+      cameraRig.skipTour();
+    },
+    onReplayTour: () => {
       activeExhibitId = null;
       pedestals.setActiveExhibit(null, null);
-      ui2?.setActivePreset("sovereign");
-      cameraRig.startMaterializeAndDive();
+      ui2?.closeExhibit();
+      lastTourLighting = null;
+      cameraRig.startMaterialize();
     }
   });
-  ui2.setActivePreset("sovereign");
-  let lastWheelStep = 0;
   window.addEventListener(
     "wheel",
     (e) => {
       const insideCard = e.target && e.target.closest && e.target.closest("#exhibit-card");
       if (insideCard) return;
       e.preventDefault();
-      if (scrollTourMode && cameraRig.getStage() === "explore") {
-        const now = performance.now();
-        if (now - lastWheelStep > 280 && Math.abs(e.deltaY) > 6) {
-          lastWheelStep = now;
-          stepExhibit(e.deltaY > 0 ? 1 : -1);
-        }
-      } else {
-        cameraRig.zoomBy(e.deltaY);
-      }
+      cameraRig.zoomBy(e.deltaY);
     },
     { passive: false }
   );
   const raycaster = new pm();
   const ndc = new Jn();
   const interactiveMeshes = [...pedestals.hitMeshes, veiledPainting.hitMesh];
+  const floorMeshes = [foundation.group];
   canvas.addEventListener("pointermove", (e) => {
     if (cameraRig.getStage() !== "explore") return;
     const rect = canvas.getBoundingClientRect();
@@ -16114,14 +16858,24 @@ async function init() {
     const hits = raycaster.intersectObjects(interactiveMeshes, false);
     if (hits.length > 0) {
       selectExhibit(hits[0].object.userData.exhibitId);
+      return;
+    }
+    const floorHits = raycaster.intersectObjects(floorMeshes, true);
+    for (let i = 0; i < floorHits.length; i += 1) {
+      const h = floorHits[i];
+      if (!h.object || h.object.name === "floorMirror") continue;
+      if (!h.face || h.face.normal.y < 0.5) continue;
+      heroine?.walkTo(h.point.x, h.point.z);
+      return;
     }
   });
   const params = new URLSearchParams(window.location.search);
   window.__CATHEDRAL_READY__ = true;
   if (params.get("intro") === "0") {
-    cameraRig.finishDiveToExplore();
+    cameraRig.enterExplore(true);
+    lighting.setIntroVisuals({ ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 });
   } else {
-    cameraRig.startMaterializeAndDive();
+    cameraRig.startMaterialize();
   }
   window.__CATHEDRAL_DEBUG__ = {
     setLoadingProgress(p01, { hideUi = true } = {}) {
@@ -16136,15 +16890,12 @@ async function init() {
       lighting.update(0, 1, camera);
       renderAll();
     },
-    setDiveTime(sec, { hideUi = true } = {}) {
+    seekTour(progress01, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? "true" : "false";
-      renderer.clippingPlanes = [];
-      wireframeGroup.visible = false;
-      solidWorldGroup.visible = true;
-      lighting.setMaterializeProgress(1);
-      cameraRig.setDiveTime(sec);
+      const st = cameraRig.seekTour(progress01);
       lighting.update(0, 1, camera);
       renderAll();
+      return st;
     },
     goToPreset(presetKey, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? "true" : "false";
@@ -16153,28 +16904,34 @@ async function init() {
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1);
       ui2?.setActivePreset(presetKey);
-      cameraRig.goToPreset(presetKey, true);
+      cameraRig.enterExplore(true);
       lighting.update(0, 1, camera);
       renderAll();
     },
-    setCamera(posArr, targetArr, { hideUi = true, fov = 44 } = {}) {
+    setCamera(posArr, targetArr, { hideUi = true, fov = 24 } = {}) {
       document.body.dataset.hideUi = hideUi ? "true" : "false";
       renderer.clippingPlanes = [];
       wireframeGroup.visible = false;
       solidWorldGroup.visible = true;
       lighting.setMaterializeProgress(1);
-      cameraRig.focusPose(posArr, targetArr, true, fov, posArr[1] > 8.5 ? "mezzanine" : "ground", 1.65);
+      cameraRig.focusPose(posArr, targetArr, true, fov);
+      heroine?.update(0, 1, camera);
       lighting.update(0, 1, camera);
       renderAll();
     },
     selectExhibit,
+    getHeroineState() {
+      if (!heroine) return null;
+      const p2 = new Ci();
+      heroine.getPosition(p2);
+      return { walking: heroine.isWalking(), position: p2.toArray().map((n) => +n.toFixed(3)) };
+    },
     getCameraState() {
       return {
         stage: cameraRig.getStage(),
-        zone: cameraRig.getMoveZone(),
+        tour: cameraRig.getTourState(),
         loadProgress: +realLoadProgress.toFixed(3),
         position: camera.position.toArray().map((n) => +n.toFixed(3)),
-        rotation: [camera.rotation.x, camera.rotation.y, camera.rotation.z].map((n) => +n.toFixed(3)),
         fov: +camera.fov.toFixed(1)
       };
     },

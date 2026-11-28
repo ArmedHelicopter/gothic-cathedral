@@ -2,21 +2,29 @@ import * as THREE from 'three';
 import { CENTERPIECE, PROJECTS } from './data.js';
 
 /**
- * Restrained Navy/Silver Sanctuary Museum HUD, Wireframe Loader Readout,
- * Selected Preset Camera Switcher & 3D Floating Cloche Pins.
+ * Diorama HUD: wireframe loader readout, guided-tour bar (stop label, progress,
+ * pause/skip), 3D floating exhibit pins, exhibit card and quick-nav dock,
+ * restyled to the cathedral navy/ivory/pale-gold palette.
  */
 export function createUIController({
   pinAnchors,
   onSelectExhibit,
   onStepExhibit,
   onPresetSelect,
-  onToggleScrollMode,
-  onReplayDive,
+  onToggleTourPause,
+  onSkipTour,
+  onReplayTour,
 }) {
   const loadPctEl = document.getElementById('load-pct');
   const loadBarFillEl = document.getElementById('load-bar-fill');
 
   const pinsLayer = document.getElementById('pins-layer');
+  const tourBarEl = document.getElementById('tour-bar');
+  const tourStopLabelEl = document.getElementById('tour-stop-label');
+  const tourProgressFillEl = document.getElementById('tour-progress-fill');
+  const tourPauseBtn = document.getElementById('tour-pause-btn');
+  const tourSkipBtn = document.getElementById('tour-skip-btn');
+
   const dockEl = document.getElementById('exhibit-dock');
   const cardEl = document.getElementById('exhibit-card');
   const cardIndexEl = document.getElementById('card-index');
@@ -31,15 +39,10 @@ export function createUIController({
   const cardNextBtn = document.getElementById('card-next-btn');
 
   const presetButtons = {
-    sovereign: document.getElementById('btn-preset-sovereign'),
-    masterpiece: document.getElementById('btn-preset-masterpiece'),
-    mezzanine: document.getElementById('btn-preset-mezzanine'),
-    stainedGlass: document.getElementById('btn-preset-stainedglass'),
-    spiralWell: document.getElementById('btn-preset-spiral'),
+    overview: document.getElementById('btn-preset-overview'),
   };
 
-  const btnScrollMode = document.getElementById('btn-scroll-mode');
-  const btnReplay = document.getElementById('btn-replay-dive');
+  const btnReplay = document.getElementById('btn-replay-tour');
 
   const allExhibits = [CENTERPIECE, ...PROJECTS];
   const dockBtns = new Map();
@@ -126,6 +129,26 @@ export function createUIController({
     }
   }
 
+  // ---- guided tour bar (homepage autoplay pattern, cathedral palette) ----
+  let lastTourLabel = '';
+  let lastTourPaused = null;
+
+  function updateTour({ progress = 0, paused = false, stopLabel = '' } = {}) {
+    if (tourStopLabelEl && stopLabel && stopLabel !== lastTourLabel) {
+      tourStopLabelEl.textContent = stopLabel;
+      lastTourLabel = stopLabel;
+    }
+    if (tourProgressFillEl) {
+      const ratio = Math.max(0, Math.min(1, progress));
+      tourProgressFillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+    if (tourPauseBtn && paused !== lastTourPaused) {
+      tourPauseBtn.textContent = paused ? '继续' : '暂停';
+      tourPauseBtn.setAttribute('aria-pressed', String(paused));
+      lastTourPaused = paused;
+    }
+  }
+
   function updatePins(camera, width, height, visible) {
     if (!pinsLayer) return;
     if (!visible) {
@@ -138,14 +161,14 @@ export function createUIController({
       const item = pinItems[i];
       const dist = camera.position.distanceTo(item.anchor);
       projVec.copy(item.anchor).project(camera);
-      if (projVec.z < -1 || projVec.z > 1 || dist > 38) {
+      if (projVec.z < -1 || projVec.z > 1 || dist > 72) {
         item.el.style.opacity = '0';
         item.el.style.pointerEvents = 'none';
         continue;
       }
       const x = (projVec.x * 0.5 + 0.5) * width;
       const y = (-projVec.y * 0.5 + 0.5) * height;
-      if (x < 36 || x > width - 36 || y < 68 || y > height - 76) {
+      if (x < 36 || x > width - 36 || y < 68 || y > height - 120) {
         item.el.style.opacity = '0';
         item.el.style.pointerEvents = 'none';
       } else {
@@ -169,14 +192,11 @@ export function createUIController({
     }
   }
 
-  function syncScrollMode(tourEnabled) {
-    if (!btnScrollMode) return;
-    btnScrollMode.textContent = tourEnabled ? '滚轮 · 巡览展品' : '滚轮 · 视野缩放';
-    btnScrollMode.classList.toggle('is-active', Boolean(tourEnabled));
-  }
-
   function setStage(stage) {
     document.body.dataset.stage = stage;
+    if (tourBarEl) {
+      tourBarEl.classList.toggle('is-visible', stage === 'autoplay');
+    }
   }
 
   cardCloseBtn?.addEventListener('click', () => {
@@ -194,11 +214,12 @@ export function createUIController({
     });
   });
 
-  btnScrollMode?.addEventListener('click', () => onToggleScrollMode?.());
+  tourPauseBtn?.addEventListener('click', () => onToggleTourPause?.());
+  tourSkipBtn?.addEventListener('click', () => onSkipTour?.());
 
   btnReplay?.addEventListener('click', () => {
     closeExhibit();
-    onReplayDive?.();
+    onReplayTour?.();
   });
 
   return {
@@ -207,7 +228,7 @@ export function createUIController({
     showExhibit,
     closeExhibit,
     updatePins,
-    syncScrollMode,
+    updateTour,
     setStage,
   };
 }
