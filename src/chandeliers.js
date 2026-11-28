@@ -69,7 +69,8 @@ export function createChandeliersComponent(mats) {
     }
 
     const chainBottom = config.y + 0.38 * scale;
-    const chainTop = 24.35;
+    // Dollhouse cutaway: chains hang to a visible cut-plane anchor at y 16.6
+    const chainTop = 16.6;
     const links = Math.ceil((chainTop - chainBottom) / 0.58);
     for (let link = 0; link < links; link += 1) {
       const t = links <= 1 ? 0 : link / (links - 1);
@@ -106,7 +107,7 @@ export function createChandeliersComponent(mats) {
   });
 
   const wireframeMesh = new THREE.LineSegments(
-    buildOrderedWireframe(mergeClean(wireSourceGeos), 28, 6.5, 24.6, 0.52, 0.96),
+    buildOrderedWireframe(mergeClean(wireSourceGeos), 28, 6.5, 16.8, 0.52, 0.96),
     mats.wireframeLineMat
   );
   wireframeMesh.name = 'chandeliersWireframe';
