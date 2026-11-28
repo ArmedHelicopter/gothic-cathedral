@@ -19,30 +19,31 @@ const RADIUS_MIN = 14.0;
 const RADIUS_MAX = 58.0;
 const TWEEN_DURATION = 1.15;
 
-// Guided tour stops (pos, look-at target, label) — all high oblique telephoto.
+// Guided tour stops (pos, look-at target, label) — high oblique telephoto with
+// sight lines through the open dollhouse cut (near walls auto-fade).
 const TOUR_KF = [
   {
-    pos: [15.5, 14.5, 33.5], att: [0.0, 3.4, 20.0],
+    pos: [13.5, 18.5, 34.0], att: [0.0, 2.0, 19.0],
     stop: { id: 'entrance', index: 0, label: '01/06 · 入口与螺旋梯' },
   },
   {
-    pos: [16.0, 13.5, 22.0], att: [-5.6, 1.8, 14.5],
+    pos: [-19.0, 20.5, 16.0], att: [-5.6, 1.6, 10.5],
     stop: { id: 'nave-left', index: 1, label: '02/06 · 中殿展台 · 左列' },
   },
   {
-    pos: [-16.0, 13.5, 22.0], att: [5.6, 1.8, 14.5],
+    pos: [19.0, 20.5, 16.0], att: [5.6, 1.6, 10.5],
     stop: { id: 'nave-right', index: 2, label: '03/06 · 中殿展台 · 右列' },
   },
   {
-    pos: [0.0, 17.5, 40.5], att: [0.0, 11.5, 27.0],
+    pos: [0.0, 18.0, 42.0], att: [0.0, 11.0, 27.0],
     stop: { id: 'organ', index: 3, label: '04/06 · 管风琴楼廊' },
   },
   {
-    pos: [8.5, 19.5, 2.0], att: [0.0, 17.5, -4.0],
+    pos: [9.5, 21.0, 3.0], att: [0.0, 15.5, -4.5],
     stop: { id: 'vault', index: 4, label: '05/06 · 星形拱顶仰角' },
   },
   {
-    pos: [7.0, 12.5, -8.5], att: [0.0, 4.9, -20.5],
+    pos: [9.0, 18.5, -10.0], att: [0.0, 4.4, -20.5],
     stop: { id: 'painting', index: 5, label: '06/06 · 未竟之作' },
   },
   {
@@ -118,7 +119,8 @@ export function createCameraController(
           _prev.copy(bakedAtt[k - 1]).sub(bakedPos[k - 1]).normalize()
         ), -1, 1)
       );
-      const angPerMeter = dAngRad / Math.max(pMid, 0.01);
+      const dMid = pMid > 0.01 ? pMid : 0.01;
+      const angPerMeter = dAngRad / dMid;
       const edge = (0.42 + 0.58 * smooth01(0, 8, uMid * ds * CURVE_DIVS))
         * (0.30 + 0.70 * smooth01(0, 10, 1 - uMid));
       const turnCap = 0.05 / Math.max(angPerMeter, 0.008);
@@ -442,8 +444,8 @@ export function createCameraController(
       onStageChange?.('explore');
     }
     setCameraFov(fov);
-    const nextPos = _pos.set(camPosArr[0], camPosArr[1], camPosArr[2]);
-    const nextTgt = _look.set(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
+    const nextPos = new THREE.Vector3(camPosArr[0], camPosArr[1], camPosArr[2]);
+    const nextTgt = new THREE.Vector3(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
 
     if (snap) {
       tweenActive = false;

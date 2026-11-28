@@ -4,18 +4,25 @@ import sys
 import time
 from playwright.sync_api import sync_playwright
 
-out_dir = sys.argv[1] if len(sys.argv) > 1 else 'shots_v18'
+out_dir = sys.argv[1] if len(sys.argv) > 1 else 'shots'
 os.makedirs(out_dir, exist_ok=True)
 
 html_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'index.html')).replace('\\', '/')
 file_url = f'file:///{html_path}?intro=0'
 
+# Diorama acceptance shots: overview, tour stop 中殿, pedestal close-up,
+# organ gallery, veiled painting. All telephoto oblique poses.
 shots = [
-    ('01_entrance.png', 'preset', 'sovereign', True),
-    ('02_vault_lookup.png', 'camera', ([0.0, 3.2, 4.0], [0.0, 23.0, -4.0], 58), True),
-    ('03_pedestal.png', 'camera', ([3.05, 2.2, 16.35], [5.6, 1.72, 14.5], 40), True),
-    ('04_organ_gallery_lookback.png', 'preset', 'mezzanine', True),
-    ('05_veiled_painting.png', 'preset', 'masterpiece', True),
+    # 1) Overview of the cut-open dollhouse
+    ('01_diorama_overview.png', 'preset', 'overview', True),
+    # 2) Guided-tour stop 中殿展台 · 左列 (west pedestal row from outside the faded wall)
+    ('02_tour_nave_stop.png', 'camera', ([-24.0, 15.5, 19.0], [-5.0, 1.6, 10.0], 24), True),
+    # 3) Pedestal close-up with heroine standing beside it
+    ('03_pedestal_closeup.png', 'exhibit', 'magpie', False),
+    # 4) Organ gallery from the high oblique overview side
+    ('04_organ_gallery.png', 'camera', ([0.0, 17.5, 40.5], [0.0, 11.5, 27.0], 24), True),
+    # 5) Veiled painting gold beam
+    ('05_veiled_painting.png', 'exhibit', 'unfinished-opus', False),
 ]
 
 console_errors = []
@@ -55,18 +62,25 @@ with sync_playwright() as p:
             page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.setLoadingProgress({arg}, {{ hideUi: {hide_js} }})')
         elif mode == 'mat':
             page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.setMaterializeProgress({arg}, {{ hideUi: {hide_js} }})')
-        elif mode == 'dive':
-            page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.setDiveTime({arg}, {{ hideUi: {hide_js} }})')
+        elif mode == 'tour':
+            page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.seekTour({arg}, {{ hideUi: {hide_js} }})')
         elif mode == 'camera':
             pos, target, fov = arg
             page.evaluate(f'() => window.__CATHEDRAL_DEBUG__.setCamera({list(pos)}, {list(target)}, {{ hideUi: {hide_js}, fov: {fov} }})')
+        elif mode == 'exhibit':
+            page.evaluate(
+                f'() => window.__CATHEDRAL_DEBUG__.selectExhibit({arg!r})'
+            )
+            page.evaluate('() => document.body.dataset.hideUi = "false"')
         else:
             page.evaluate(f"() => window.__CATHEDRAL_DEBUG__.goToPreset('{arg}', {{ hideUi: {hide_js} }})")
-        time.sleep(0.35)
+        time.sleep(2.6)
         out_path = os.path.join(out_dir, fname)
         page.screenshot(path=out_path)
         print(f'Saved {out_path}')
 
+    heroine = page.evaluate('() => window.__CATHEDRAL_DEBUG__.getHeroineState()')
+    print('HEROINE:', heroine)
     metrics = page.evaluate('() => window.__CATHEDRAL_DEBUG__.getMetrics()')
     print('METRICS:', metrics)
     print('CONSOLE_ERRORS:', len(console_errors), console_errors)

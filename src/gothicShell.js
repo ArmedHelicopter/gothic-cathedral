@@ -81,9 +81,34 @@ function makeVaultY(x) {
   return SPRING_Y + (APEX_Y - SPRING_Y) * Math.pow(Math.max(0.0001, 1 - n), 0.72);
 }
 
-// Dollhouse cutaway vault height: dome profile flattened at the CUT_Y cap
-function makeCutVaultY(x) {
-  return Math.min(makeVaultY(x), CUT_Y);
+/** Dollhouse rib trim: sample the curve and keep only the runs below the cut plane,
+ *  so stubs follow the true arch profile instead of flattening. */
+function tubeCut(geos, points, radius, tubularSegments, radialSegments) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const samples = Math.max(8, tubularSegments);
+  const runs = [];
+  let cur = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const p = curve.getPoint(i / samples);
+    if (p.y <= CUT_Y + 0.10) {
+      cur.push(p.clone());
+    } else {
+      if (cur.length > 1) runs.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length > 1) runs.push(cur);
+  for (const run of runs) {
+    const geo = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(run),
+      Math.max(2, run.length - 1),
+      radius,
+      radialSegments,
+      false
+    );
+    geos.push(geo);
+  }
+  return runs;
 }
 
 function makeNaveWeb(zA, zB) {
@@ -96,16 +121,22 @@ function makeNaveWeb(zA, zB) {
     const z = THREE.MathUtils.lerp(zA, zB, j / nz);
     for (let i = 0; i <= nx; i += 1) {
       const x = THREE.MathUtils.lerp(-PIER_X, PIER_X, i / nx);
-      positions.push(x, makeCutVaultY(x), z);
+      positions.push(x, makeVaultY(x), z);
       uvs.push(i / nx, j / nz);
     }
   }
+  // Dollhouse cutaway: discard web quads above the cut plane (open roof, ring remains)
   for (let j = 0; j < nz; j += 1) {
     for (let i = 0; i < nx; i += 1) {
       const a = j * (nx + 1) + i;
       const b = a + 1;
       const c = a + nx + 1;
       const d = c + 1;
+      const ys = [
+        positions[a * 3 + 1], positions[b * 3 + 1],
+        positions[c * 3 + 1], positions[d * 3 + 1],
+      ];
+      if (Math.max(...ys) > CUT_Y) continue;
       indices.push(a, c, b, b, c, d);
     }
   }
@@ -186,10 +217,15 @@ export function createGothicShellComponent(mats) {
   const bayVisuals = [];
   const wireGeos = [];
   const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos];
-  // Dollhouse fadeable outer wall buckets (per side)
+  // Dollhouse fadeable wall buckets (per side, per bay segments)
   const fadeStoneGeos = { '-1': [], 1: [] };
   const fadeGlassGeos = { '-1': [], 1: [] };
   const fadeBackingGeos = { '-1': [], 1: [] };
+  const fadeElevStone = { '-1': [], 1: [] };
+  const fadeElevNavy = { '-1': [], 1: [] };
+  const fadeElevGlass = { '-1': [], 1: [] };
+  const fadeAisleWebGeos = { '-1': [], 1: [] };
+  const gableFadeGeos = [];
 
   for (const side of [-1, 1]) {
     for (const z of BAY_ZS) {
@@ -237,7 +273,9 @@ export function createGothicShellComponent(mats) {
         spandrel.lineTo(u, archY(u, clearHalf, 7.2, arcadeRise));
       }
       spandrel.closePath();
-      stoneGeos.push(sideGeometry(spandrel, 0.46, side, side * PIER_X, zc));
+      // Dollhouse: the three-storey elevation wall is fadeable per side per bay
+      const elevBay = fadeElevStone[side][bay] || (fadeElevStone[side][bay] = []);
+      elevBay.push(sideGeometry(spandrel, 0.46, side, side * PIER_X, zc));
       const archPoints = [];
       for (let i = 0; i <= 24; i += 1) {
         const u = THREE.MathUtils.lerp(-clearHalf, clearHalf, i / 24);
@@ -247,8 +285,9 @@ export function createGothicShellComponent(mats) {
       const hoodPoints = archPoints.map(([x, y, z]) => [x - side * 0.07, y + 0.23, z]);
       tube(ribGeos, hoodPoints, 0.065, 32, 5);
 
-      box(stoneGeos, 0.40, 2.40, clearHalf * 2, side * PIER_X, 11.40, zc);
-      box(navyGeos, 0.055, 1.88, clearHalf * 2 - 0.18, side * (PIER_X - 0.225), 11.40, zc);
+      box(elevBay, 0.40, 2.40, clearHalf * 2, side * PIER_X, 11.40, zc);
+      const elevNavyBay = fadeElevNavy[side][bay] || (fadeElevNavy[side][bay] = []);
+      box(elevNavyBay, 0.055, 1.88, clearHalf * 2 - 0.18, side * (PIER_X - 0.225), 11.40, zc);
       const panelCount = Math.max(3, Math.round(clearHalf * 2 / 1.35));
       const panelW = (clearHalf * 2 - 0.22) / panelCount;
       for (let p = 0; p < panelCount; p += 1) {
@@ -271,10 +310,10 @@ export function createGothicShellComponent(mats) {
       const winBase = 12.92;
       const winTop = 15.28;
       const winHalf = clearHalf - 0.10;
-      box(stoneGeos, 0.44, 0.26, clearHalf * 2, side * PIER_X, 12.72, zc);
-      box(stoneGeos, 0.44, 0.24, clearHalf * 2, side * PIER_X, 15.46, zc);
-      box(stoneGeos, 0.44, winTop - winBase, 0.20, side * PIER_X, (winBase + winTop) * 0.5, zc - clearHalf + 0.10);
-      box(stoneGeos, 0.44, winTop - winBase, 0.20, side * PIER_X, (winBase + winTop) * 0.5, zc + clearHalf - 0.10);
+      box(elevBay, 0.44, 0.26, clearHalf * 2, side * PIER_X, 12.72, zc);
+      box(elevBay, 0.44, 0.24, clearHalf * 2, side * PIER_X, 15.46, zc);
+      box(elevBay, 0.44, winTop - winBase, 0.20, side * PIER_X, (winBase + winTop) * 0.5, zc - clearHalf + 0.10);
+      box(elevBay, 0.44, winTop - winBase, 0.20, side * PIER_X, (winBase + winTop) * 0.5, zc + clearHalf - 0.10);
       const glassShape = new THREE.Shape();
       glassShape.moveTo(-winHalf, winBase);
       glassShape.lineTo(winHalf, winBase);
@@ -288,12 +327,15 @@ export function createGothicShellComponent(mats) {
         roughness: 0.26,
         metalness: 0.02,
         side: THREE.DoubleSide,
+        transparent: true,
       });
       const glassGeo = sidePanel(glassShape, side, side * (PIER_X + 0.15), zc);
       const glassMesh = new THREE.Mesh(glassGeo, glassMat);
       glassMesh.name = `clerestory-${side}-${bay}`;
+      glassMesh.castShadow = false;
       group.add(glassMesh);
       wireGeos.push(glassGeo);
+      fadeElevGlass[side].push({ mesh: glassMesh, mat: glassMat, zCenter: zc, bay });
       const mullions = 4;
       for (let m = 0; m <= mullions; m += 1) {
         const mz = zc + THREE.MathUtils.lerp(-winHalf, winHalf, m / mullions);
@@ -314,17 +356,22 @@ export function createGothicShellComponent(mats) {
       const outerBase = 2.4;
       const outerTop = Math.min(8.25, 6.3 + half * 0.25);
       const outerHalf = Math.max(0.85, clearHalf - 0.10);
-      // Dollhouse: outer aisle walls are fadeable per side (camera-facing side dissolves)
-      fadeStoneGeos[side].push(
+      // Dollhouse: outer aisle walls fade per side per bay (camera-facing side dissolves)
+      const outerBay = fadeStoneGeos[side][bay] || (fadeStoneGeos[side][bay] = []);
+      outerBay.push(
         newBox(0.72, outerBase, clearHalf * 2, side * WALL_X, outerBase * 0.5, zc),
         newBox(0.72, 1.25, clearHalf * 2, side * WALL_X, 9.20, zc),
         newBox(0.72, outerTop - outerBase, 0.30, side * WALL_X, (outerBase + outerTop) * 0.5, zc - clearHalf + 0.15),
         newBox(0.72, outerTop - outerBase, 0.30, side * WALL_X, (outerBase + outerTop) * 0.5, zc + clearHalf - 0.15)
       );
       const outerShape = pointedShape(0, outerBase, outerHalf * 2, outerTop - outerBase);
-      fadeGlassGeos[side].push(sidePanel(outerShape, side, side * (WALL_X - 0.20), zc));
+      (fadeGlassGeos[side][bay] || (fadeGlassGeos[side][bay] = [])).push(
+        sidePanel(outerShape, side, side * (WALL_X - 0.20), zc)
+      );
       const outerBackingShape = pointedShape(0, outerBase - 0.08, outerHalf * 2 + 0.16, outerTop - outerBase + 0.16);
-      fadeBackingGeos[side].push(sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc));
+      (fadeBackingGeos[side][bay] || (fadeBackingGeos[side][bay] = [])).push(
+        sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc)
+      );
       for (let m = 0; m <= 3; m += 1) {
         const mz = zc + THREE.MathUtils.lerp(-outerHalf, outerHalf, m / 3);
         box(ribGeos, 0.15, outerTop - outerBase, 0.075, side * (WALL_X - 0.28), (outerBase + outerTop) * 0.5, mz);
@@ -366,9 +413,14 @@ export function createGothicShellComponent(mats) {
     const zc = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    for (const side of [-1, 1]) webGeos.push(makeAisleWeb(side, zA, zB));
+    // Dollhouse: aisle vault webs join the per-side fade set so the camera-facing
+    // aisle roof dissolves with the outer wall.
+    for (const side of [-1, 1]) {
+      (fadeAisleWebGeos[side] || (fadeAisleWebGeos[side] = [])).push(makeAisleWeb(side, zA, zB));
+    }
 
-    // Gilt bosses only where they survive the cutaway cap (center boss at APEX_Y is removed)
+    // Gilt bosses all sit above the cutaway plane and are removed with the vault;
+    // keep a bay material entry so illumination bookkeeping stays 8-slot compatible.
     const bossMat = new THREE.MeshStandardMaterial({
       color: '#C9A961',
       emissive: '#E2BE72',
@@ -376,38 +428,26 @@ export function createGothicShellComponent(mats) {
       metalness: 0.85,
       roughness: 0.32,
     });
-    const bossGeos = [];
-    const outer = [
-      [3.0, 0], [0, Math.min(2.4, half * 0.58)], [-3.0, 0], [0, -Math.min(2.4, half * 0.58)],
-    ];
-    for (const [x, dz] of outer) {
-      if (makeCutVaultY(x) < CUT_Y - 0.05) addBoss(bossGeos, x, makeCutVaultY(x) - 0.04, zc + dz, 0.175);
-    }
-    const bossMesh = new THREE.Mesh(mergeClean(bossGeos), bossMat);
-    bossMesh.name = `gilt-bosses-${bay}`;
-    group.add(bossMesh);
-    wireGeos.push(...bossGeos);
     bayVisuals.push({ bossMat });
 
-    // Diagonal/lierne ribs: each control point clamped under the cutaway cap
-    const clampRibY = (y) => Math.min(y, RIB_STUB_Y);
+    // Diagonal / lierne ribs: trimmed along the true arch curve at the cut plane
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const cornerZ = zc + sz * half;
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.6, clampRibY(makeVaultY(4.6)), zc + sz * half * 0.48],
-          [0, clampRibY(APEX_Y), zc],
+          [sx * 4.6, makeVaultY(4.6), zc + sz * half * 0.48],
+          [0, APEX_Y, zc],
         ], 0.13, 24, 7);
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 6.0, clampRibY(makeVaultY(6.0)), THREE.MathUtils.lerp(cornerZ, zc, 0.55)],
-          [sx * 3.0, clampRibY(makeVaultY(3.0)), zc],
+          [sx * 6.0, makeVaultY(6.0), THREE.MathUtils.lerp(cornerZ, zc, 0.55)],
+          [sx * 3.0, makeVaultY(3.0), zc],
         ], 0.075, 20, 6);
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.7, clampRibY(makeVaultY(4.7)), zc + sz * Math.min(1.4, half * 0.34)],
-          [0, clampRibY(APEX_Y), zc + sz * Math.min(2.4, half * 0.58)],
+          [sx * 4.7, makeVaultY(4.7), zc + sz * Math.min(1.4, half * 0.34)],
+          [0, APEX_Y, zc + sz * Math.min(2.4, half * 0.58)],
         ], 0.075, 20, 6);
       }
     }
@@ -416,49 +456,41 @@ export function createGothicShellComponent(mats) {
       [3, 0], [1.15, 0.85], [0, Math.min(2.4, half * 0.58)], [-1.15, 0.85],
       [-3, 0], [-1.15, -0.85], [0, -Math.min(2.4, half * 0.58)], [1.15, -0.85], [3, 0],
     ];
-    for (const [x, dz] of starPlan) starPoints.push([x, makeCutVaultY(x) - 0.025, zc + dz]);
-    tube(ribGeos, starPoints, 0.11, 48, 6);
+    for (const [x, dz] of starPlan) starPoints.push([x, makeVaultY(x) - 0.025, zc + dz]);
+    tubeCut(ribGeos, starPoints, 0.11, 48, 6);
   }
 
-  // Transverse arch ribs clamped to the cutaway cap
+  // Transverse arch ribs: tube legs trimmed at the cut plane (replaces the extruded band)
   for (const z of VAULT_BOUNDARIES) {
-    const ribs = buildPointedArchRib({
-      spanHalf: PIER_X,
-      springY: SPRING_Y,
-      apexY: Math.min(APEX_Y, RIB_STUB_Y),
-      z,
-      width: 0.24,
-      depth: 0.26,
-      segments: 32,
-    });
-    ribGeos.push(...ribs);
+    for (const sx of [-1, 1]) {
+      const leg = [];
+      for (let i = 0; i <= 28; i += 1) {
+        const t = i / 28;
+        const x = sx * PIER_X * Math.pow(1 - t, 0.88);
+        const y = SPRING_Y + (APEX_Y - SPRING_Y) * Math.sin(t * Math.PI * 0.5);
+        leg.push([x, y, z]);
+      }
+      tubeCut(ribGeos, leg, 0.135, 28, 7);
+    }
   }
-  tube(ribGeos, [[0, RIB_STUB_Y, Z_SOUTH], [0, RIB_STUB_Y, 1.25], [0, RIB_STUB_Y, Z_NORTH]], 0.13, 72, 7);
 
   const south = new THREE.Shape();
-  south.moveTo(-WALL_X, 0);
-  south.lineTo(WALL_X, 0);
-  south.lineTo(WALL_X, 19.6);
-  south.lineTo(0, 24.95);
-  south.lineTo(-WALL_X, 19.6);
-  south.closePath();
   // Dollhouse cutaway: clip the gable outline to the cut plane (rose window glass removed with the roof)
-  const southCut = new THREE.Shape();
-  southCut.moveTo(-WALL_X, 0);
-  southCut.lineTo(-WALL_X, CUT_Y);
-  southCut.lineTo(0, CUT_Y);
-  southCut.lineTo(WALL_X, CUT_Y);
-  southCut.lineTo(WALL_X, 0);
-  southCut.closePath();
+  south.moveTo(-WALL_X, 0);
+  south.lineTo(-WALL_X, CUT_Y);
+  south.lineTo(0, CUT_Y);
+  south.lineTo(WALL_X, CUT_Y);
+  south.lineTo(WALL_X, 0);
+  south.closePath();
   for (const cx of [-7.0, 7.0]) {
     // lancet windows top out at 5.8+10.0=15.8 < CUT_Y so they survive the cut
     const hole = pointedShape(cx, 5.8, 2.2, 10.0);
-    if (hole.getPoints(8).every((p) => p.y < CUT_Y - 0.2)) southCut.holes.push(hole);
+    if (hole.getPoints(8).every((p) => p.y < CUT_Y - 0.2)) south.holes.push(hole);
   }
-  const southGeo = new THREE.ExtrudeGeometry(southCut, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
+  const southGeo = new THREE.ExtrudeGeometry(south, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
   southGeo.translate(0, 0, Z_SOUTH - 0.50);
   applyWorldPlanarUVs(southGeo, 0.30, 0.30);
-  stoneGeos.push(southGeo);
+  gableFadeGeos.push({ geos: [southGeo], outwardZ: 1, z: Z_SOUTH - 0.5 });
   // Rose window is above the cutaway plane: removed with the roof. Its gallery glow moves to
   // the cut gable edge as a slim gold cornice marking where the rose used to crown the wall.
   box(goldGeos, 9.0, 0.16, 0.92, 0, CUT_Y - 0.10, Z_SOUTH - 0.44);
@@ -480,7 +512,7 @@ export function createGothicShellComponent(mats) {
   const northGeo = new THREE.ExtrudeGeometry(north, { depth: 0.85, bevelEnabled: false, curveSegments: 20 });
   northGeo.translate(0, 0, Z_NORTH - 0.50);
   applyWorldPlanarUVs(northGeo, 0.30, 0.30);
-  stoneGeos.push(northGeo);
+  gableFadeGeos.push({ geos: [northGeo], outwardZ: -1, z: Z_NORTH - 0.5 });
   // Dollhouse cornice marking the cut on the north wall
   box(goldGeos, 9.0, 0.16, 0.92, 0, CUT_Y - 0.10, Z_NORTH - 0.44);
   for (const cx of [-6.2, 6.2]) {
@@ -523,48 +555,58 @@ export function createGothicShellComponent(mats) {
   const webMesh = addMerged(webGeos, mats.navyWebMat, 'navy-stellar-vault-webs', false);
   if (webMesh) webMesh.material.side = THREE.DoubleSide;
 
-  // ---- Dollhouse view-fade: side walls facing the camera dissolve smoothly (no popping) ----
-  // Each fadeable wall is a per-bay mesh with its own material clone; opacity follows
-  // how head-on the wall's inward normal points at the camera, damped per frame.
+  // ---- Dollhouse view-fade: wall segments facing the camera dissolve smoothly ----
+  // Each fadeable segment keeps its own material clone; opacity follows how head-on
+  // the segment's outward normal points at the camera, damped per frame (no popping).
   const fadeWalls = [];
 
-  function addFadeWall(geos, material, name, normalVec, zCenter) {
-    if (!geos.length) return;
-    const mat = material.clone();
+  function registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable = false) {
     mat.transparent = true;
     mat.opacity = 1;
-    mat.depthWrite = true;
-    const mesh = new THREE.Mesh(mergeClean(geos), mat);
-    mesh.name = name;
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    group.add(mesh);
     fadeWalls.push({
       mesh,
       mat,
       normal: normalVec.clone(),
-      zCenter,
+      center: new THREE.Vector3(centerX, 0, centerZ),
+      isGable,
       opacity: 1,
     });
   }
 
+  function addFadeWall(geos, material, normalVec, centerX, centerZ, isGable = false) {
+    if (!geos.length) return;
+    const mat = material.clone();
+    const mesh = new THREE.Mesh(mergeClean(geos), mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable);
+  }
+
   function updateFades(camera, dt) {
     const damp = 1 - Math.exp(-Math.max(dt, 0.0001) * 6.0);
+    const camHigh = camera.position.y > 13.0;
     for (let i = 0; i < fadeWalls.length; i += 1) {
       const w = fadeWalls[i];
-      // inward-facing normal (walls face the nave); wall hides when camera is on the
-      // far side, i.e. when the outward normal points TOWARD the camera.
-      const outward = _fadeTmp.set(w.normal.x, 0, w.normal.z);
-      const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(
-        _fadePos.set(0, 0, w.zCenter)
-      );
+      const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(_fadePos.set(w.center.x, 0, w.center.z));
       const len = Math.hypot(toCam.x, toCam.z) || 1;
       toCam.x /= len;
       toCam.z /= len;
-      const facing = outward.x * toCam.x + outward.z * toCam.z; // 1 = wall between camera and nave
-      // fade out only when strongly occluding: smoothstep from 0.55 -> 0.95
-      const targetOpacity = facing > 0.55 ? THREE.MathUtils.mapLinear(facing, 0.55, 0.95, 1.0, 0.08) : 1.0;
-      const clamped = THREE.MathUtils.clamp(targetOpacity, 0.08, 1.0);
+      const facing = w.normal.x * toCam.x + w.normal.z * toCam.z;
+      // Gables are huge occluders: fade whenever the high camera is on their outside.
+      // Side wall segments fade whenever the camera is on that side at all (dollhouse rule:
+      // walls between the exterior camera and the interior dissolve).
+      let targetOpacity = 1.0;
+      if (w.isGable) {
+        if (facing > 0.15 && camHigh) targetOpacity = 0.06;
+        else if (facing > 0.62) targetOpacity = 0.06;
+      } else {
+        const threshold = 0.12;
+        if (facing > threshold) {
+          targetOpacity = THREE.MathUtils.mapLinear(facing, threshold, 0.85, 1.0, 0.06);
+        }
+      }
+      const clamped = THREE.MathUtils.clamp(targetOpacity, 0.06, 1.0);
       w.opacity += (clamped - w.opacity) * damp;
       w.mat.opacity = w.opacity;
       w.mesh.visible = w.opacity > 0.1;
@@ -580,29 +622,53 @@ export function createGothicShellComponent(mats) {
     if (camera) updateFades(camera, dt);
   }
 
-  // Register the fadeable outer aisle walls (both sides; the elevation shell at WALL_X)
+  // Register fadeable segments: outer aisle walls + three-storey elevation, per side per bay
   for (const side of [-1, 1]) {
-    addFadeWall(
-      fadeStoneGeos[side],
-      mats.whiteMarbleMat,
-      `fadeable-outer-wall-${side}-stone`,
-      new THREE.Vector3(side, 0, 0),
-      1.2
-    );
-    addFadeWall(
-      fadeGlassGeos[side],
-      mats.lancetGlassMat,
-      `fadeable-outer-wall-${side}-glass`,
-      new THREE.Vector3(side, 0, 0),
-      1.2
-    );
-    addFadeWall(
-      fadeBackingGeos[side],
-      mats.windowSunBackingMat,
-      `fadeable-outer-wall-${side}-backing`,
-      new THREE.Vector3(side, 0, 0),
-      1.2
-    );
+    const outward = new THREE.Vector3(side, 0, 0);
+    const key = String(side);
+    for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
+      const zc = (VAULT_BOUNDARIES[bay] + VAULT_BOUNDARIES[bay + 1]) * 0.5;
+      const outerBay = fadeStoneGeos[key][bay];
+      if (outerBay && outerBay.length) {
+        addFadeWall(outerBay, mats.whiteMarbleMat, outward, side * WALL_X, zc);
+      }
+      const glassBay = fadeGlassGeos[key][bay];
+      if (glassBay && glassBay.length) {
+        addFadeWall(glassBay, mats.lancetGlassMat, outward, side * WALL_X, zc);
+      }
+      const backingBay = fadeBackingGeos[key][bay];
+      if (backingBay && backingBay.length) {
+        addFadeWall(backingBay, mats.windowSunBackingMat, outward, side * WALL_X, zc);
+      }
+      const elevBay = fadeElevStone[key][bay];
+      if (elevBay && elevBay.length) {
+        addFadeWall(elevBay, mats.whiteMarbleMat, outward, side * PIER_X, zc);
+      }
+      const elevNavyBay = fadeElevNavy[key][bay];
+      if (elevNavyBay && elevNavyBay.length) {
+        addFadeWall(elevNavyBay, mats.navyStoneMat, outward, side * PIER_X, zc);
+      }
+    }
+    // Aisle vault webs (per side): fade with the wall; keep DoubleSide like the static webs
+    const aisleBayWebs = fadeAisleWebGeos[key];
+    if (aisleBayWebs && aisleBayWebs.length) {
+      const mat = mats.navyWebMat.clone();
+      mat.side = THREE.DoubleSide;
+      const mesh = new THREE.Mesh(mergeClean(aisleBayWebs), mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      group.add(mesh);
+      registerFadeObject(mesh, mat, outward, side * ((PIER_X + WALL_X) * 0.5), 1.2);
+    }
+    // Clerestory glass meshes (per-bay materials) register directly
+    for (const entry of fadeElevGlass[key]) {
+      registerFadeObject(entry.mesh, entry.mat, outward, side * PIER_X, entry.zCenter);
+    }
+  }
+
+  // Gable end walls (fade when the high camera is outside on their side)
+  for (const gable of gableFadeGeos) {
+    addFadeWall(gable.geos, mats.whiteMarbleMat, new THREE.Vector3(0, 0, gable.outwardZ), 0, gable.z, true);
   }
 
   for (const geos of allStatic) wireGeos.push(...geos);

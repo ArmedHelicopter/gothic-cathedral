@@ -12352,52 +12352,6 @@ function xform(geo, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
   geo.applyMatrix4(m);
   return geo;
 }
-function buildPointedArchRib({
-  spanHalf = 6.2,
-  springY = 7.2,
-  apexY = 12.1,
-  z: z2 = 0,
-  width = 0.28,
-  depth = 0.3,
-  segments = 28
-}) {
-  const halfT = width * 0.5;
-  const shape = new Su();
-  const outerPts = [];
-  const innerPts = [];
-  for (let i = 0; i <= segments; i++) {
-    const t2 = i / segments;
-    const cx = -spanHalf * Math.pow(1 - t2, 0.88);
-    const cy = springY + (apexY - springY) * Math.sin(t2 * Math.PI * 0.5);
-    const dx = spanHalf * 0.88 * Math.pow(Math.max(1e-3, 1 - t2), -0.12);
-    const dy = (apexY - springY) * (Math.PI * 0.5) * Math.cos(t2 * Math.PI * 0.5);
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    outerPts.push([cx + nx * halfT, cy + ny * halfT]);
-    innerPts.push([cx - nx * halfT, cy - ny * halfT]);
-  }
-  for (let i = segments - 1; i >= 0; i--) {
-    const t2 = i / segments;
-    const cx = spanHalf * Math.pow(1 - t2, 0.88);
-    const cy = springY + (apexY - springY) * Math.sin(t2 * Math.PI * 0.5);
-    const dx = -spanHalf * 0.88 * Math.pow(Math.max(1e-3, 1 - t2), -0.12);
-    const dy = (apexY - springY) * (Math.PI * 0.5) * Math.cos(t2 * Math.PI * 0.5);
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = dy / len;
-    const ny = -dx / len;
-    outerPts.push([cx + nx * halfT, cy + ny * halfT]);
-    innerPts.push([cx - nx * halfT, cy - ny * halfT]);
-  }
-  shape.moveTo(outerPts[0][0], outerPts[0][1]);
-  for (let i = 1; i < outerPts.length; i++) shape.lineTo(outerPts[i][0], outerPts[i][1]);
-  for (let i = innerPts.length - 1; i >= 0; i--) shape.lineTo(innerPts[i][0], innerPts[i][1]);
-  shape.closePath();
-  const geo = new Ku(shape, { depth, bevelEnabled: false });
-  geo.translate(0, 0, z2 - depth * 0.5);
-  applyWorldPlanarUVs(geo, 0.42, 0.42);
-  return [geo];
-}
 function buildOrderedWireframe(mergedGeo, thresholdAngle = 22, minY = 0, maxY = 24.5, orderStart = 0, orderEnd = 1) {
   const edges = new Mu(mergedGeo, thresholdAngle);
   const pos = edges.attributes.position;
@@ -13082,8 +13036,32 @@ function makeVaultY(x) {
   const n = Math.min(1, Math.abs(x) / PIER_X);
   return SPRING_Y + (APEX_Y - SPRING_Y) * Math.pow(Math.max(1e-4, 1 - n), 0.72);
 }
-function makeCutVaultY(x) {
-  return Math.min(makeVaultY(x), CUT_Y);
+function tubeCut(geos, points, radius, tubularSegments, radialSegments) {
+  const curve = new Jh(points.map((p2) => new Ci(...p2)));
+  const samples = Math.max(8, tubularSegments);
+  const runs = [];
+  let cur = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const p2 = curve.getPoint(i / samples);
+    if (p2.y <= CUT_Y + 0.1) {
+      cur.push(p2.clone());
+    } else {
+      if (cur.length > 1) runs.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length > 1) runs.push(cur);
+  for (const run of runs) {
+    const geo = new od(
+      new Jh(run),
+      Math.max(2, run.length - 1),
+      radius,
+      radialSegments,
+      false
+    );
+    geos.push(geo);
+  }
+  return runs;
 }
 function makeNaveWeb(zA, zB) {
   const nx = 28;
@@ -13095,7 +13073,7 @@ function makeNaveWeb(zA, zB) {
     const z2 = Zn.lerp(zA, zB, j2 / nz);
     for (let i = 0; i <= nx; i += 1) {
       const x = Zn.lerp(-PIER_X, PIER_X, i / nx);
-      positions.push(x, makeCutVaultY(x), z2);
+      positions.push(x, makeVaultY(x), z2);
       uvs.push(i / nx, j2 / nz);
     }
   }
@@ -13105,6 +13083,13 @@ function makeNaveWeb(zA, zB) {
       const b = a + 1;
       const c2 = a + nx + 1;
       const d2 = c2 + 1;
+      const ys2 = [
+        positions[a * 3 + 1],
+        positions[b * 3 + 1],
+        positions[c2 * 3 + 1],
+        positions[d2 * 3 + 1]
+      ];
+      if (Math.max(...ys2) > CUT_Y) continue;
       indices.push(a, c2, b, b, c2, d2);
     }
   }
@@ -13157,16 +13142,6 @@ function addQuatrefoil(geos, side, x, y2, z2, radius = 0.11) {
     geos.push(geo);
   }
 }
-function addBoss(geos, x, y2, z2, radius) {
-  const sphere = new id(radius, 12, 8);
-  sphere.scale(1, 0.48, 1);
-  sphere.translate(x, y2 - radius * 0.22, z2);
-  geos.push(sphere);
-  const ring = new sd(radius * 0.92, radius * 0.12, 5, 16);
-  ring.rotateX(Math.PI * 0.5);
-  ring.translate(x, y2 - radius * 0.38, z2);
-  geos.push(ring);
-}
 function createGothicShellComponent(mats) {
   const group = new jl();
   group.name = "perpendicularGothicShell";
@@ -13184,6 +13159,11 @@ function createGothicShellComponent(mats) {
   const fadeStoneGeos = { "-1": [], 1: [] };
   const fadeGlassGeos = { "-1": [], 1: [] };
   const fadeBackingGeos = { "-1": [], 1: [] };
+  const fadeElevStone = { "-1": [], 1: [] };
+  const fadeElevNavy = { "-1": [], 1: [] };
+  const fadeElevGlass = { "-1": [], 1: [] };
+  const fadeAisleWebGeos = { "-1": [], 1: [] };
+  const gableFadeGeos = [];
   for (const side of [-1, 1]) {
     for (const z2 of BAY_ZS) {
       const x = side * PIER_X;
@@ -13242,7 +13222,8 @@ function createGothicShellComponent(mats) {
         spandrel.lineTo(u2, archY(u2, clearHalf, 7.2, arcadeRise));
       }
       spandrel.closePath();
-      stoneGeos.push(sideGeometry(spandrel, 0.46, side, side * PIER_X, zc2));
+      const elevBay = fadeElevStone[side][bay] || (fadeElevStone[side][bay] = []);
+      elevBay.push(sideGeometry(spandrel, 0.46, side, side * PIER_X, zc2));
       const archPoints = [];
       for (let i = 0; i <= 24; i += 1) {
         const u2 = Zn.lerp(-clearHalf, clearHalf, i / 24);
@@ -13251,8 +13232,9 @@ function createGothicShellComponent(mats) {
       tube(ribGeos, archPoints, 0.13, 32, 6);
       const hoodPoints = archPoints.map(([x, y2, z2]) => [x - side * 0.07, y2 + 0.23, z2]);
       tube(ribGeos, hoodPoints, 0.065, 32, 5);
-      box(stoneGeos, 0.4, 2.4, clearHalf * 2, side * PIER_X, 11.4, zc2);
-      box(navyGeos, 0.055, 1.88, clearHalf * 2 - 0.18, side * (PIER_X - 0.225), 11.4, zc2);
+      box(elevBay, 0.4, 2.4, clearHalf * 2, side * PIER_X, 11.4, zc2);
+      const elevNavyBay = fadeElevNavy[side][bay] || (fadeElevNavy[side][bay] = []);
+      box(elevNavyBay, 0.055, 1.88, clearHalf * 2 - 0.18, side * (PIER_X - 0.225), 11.4, zc2);
       const panelCount = Math.max(3, Math.round(clearHalf * 2 / 1.35));
       const panelW = (clearHalf * 2 - 0.22) / panelCount;
       for (let p2 = 0; p2 < panelCount; p2 += 1) {
@@ -13274,10 +13256,10 @@ function createGothicShellComponent(mats) {
       const winBase = 12.92;
       const winTop = 15.28;
       const winHalf = clearHalf - 0.1;
-      box(stoneGeos, 0.44, 0.26, clearHalf * 2, side * PIER_X, 12.72, zc2);
-      box(stoneGeos, 0.44, 0.24, clearHalf * 2, side * PIER_X, 15.46, zc2);
-      box(stoneGeos, 0.44, winTop - winBase, 0.2, side * PIER_X, (winBase + winTop) * 0.5, zc2 - clearHalf + 0.1);
-      box(stoneGeos, 0.44, winTop - winBase, 0.2, side * PIER_X, (winBase + winTop) * 0.5, zc2 + clearHalf - 0.1);
+      box(elevBay, 0.44, 0.26, clearHalf * 2, side * PIER_X, 12.72, zc2);
+      box(elevBay, 0.44, 0.24, clearHalf * 2, side * PIER_X, 15.46, zc2);
+      box(elevBay, 0.44, winTop - winBase, 0.2, side * PIER_X, (winBase + winTop) * 0.5, zc2 - clearHalf + 0.1);
+      box(elevBay, 0.44, winTop - winBase, 0.2, side * PIER_X, (winBase + winTop) * 0.5, zc2 + clearHalf - 0.1);
       const glassShape = new Su();
       glassShape.moveTo(-winHalf, winBase);
       glassShape.lineTo(winHalf, winBase);
@@ -13290,13 +13272,16 @@ function createGothicShellComponent(mats) {
         emissiveIntensity: 0.52,
         roughness: 0.26,
         metalness: 0.02,
-        side: p
+        side: p,
+        transparent: true
       });
       const glassGeo = sidePanel(glassShape, side, side * (PIER_X + 0.15), zc2);
       const glassMesh = new Bs(glassGeo, glassMat);
       glassMesh.name = `clerestory-${side}-${bay}`;
+      glassMesh.castShadow = false;
       group.add(glassMesh);
       wireGeos.push(glassGeo);
+      fadeElevGlass[side].push({ mesh: glassMesh, mat: glassMat, zCenter: zc2, bay });
       const mullions = 4;
       for (let m = 0; m <= mullions; m += 1) {
         const mz = zc2 + Zn.lerp(-winHalf, winHalf, m / mullions);
@@ -13323,16 +13308,21 @@ function createGothicShellComponent(mats) {
       const outerBase = 2.4;
       const outerTop = Math.min(8.25, 6.3 + half * 0.25);
       const outerHalf = Math.max(0.85, clearHalf - 0.1);
-      fadeStoneGeos[side].push(
+      const outerBay = fadeStoneGeos[side][bay] || (fadeStoneGeos[side][bay] = []);
+      outerBay.push(
         newBox(0.72, outerBase, clearHalf * 2, side * WALL_X, outerBase * 0.5, zc2),
         newBox(0.72, 1.25, clearHalf * 2, side * WALL_X, 9.2, zc2),
         newBox(0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 - clearHalf + 0.15),
         newBox(0.72, outerTop - outerBase, 0.3, side * WALL_X, (outerBase + outerTop) * 0.5, zc2 + clearHalf - 0.15)
       );
       const outerShape = pointedShape(0, outerBase, outerHalf * 2, outerTop - outerBase);
-      fadeGlassGeos[side].push(sidePanel(outerShape, side, side * (WALL_X - 0.2), zc2));
+      (fadeGlassGeos[side][bay] || (fadeGlassGeos[side][bay] = [])).push(
+        sidePanel(outerShape, side, side * (WALL_X - 0.2), zc2)
+      );
       const outerBackingShape = pointedShape(0, outerBase - 0.08, outerHalf * 2 + 0.16, outerTop - outerBase + 0.16);
-      fadeBackingGeos[side].push(sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc2));
+      (fadeBackingGeos[side][bay] || (fadeBackingGeos[side][bay] = [])).push(
+        sidePanel(outerBackingShape, side, side * (WALL_X + 0.28), zc2)
+      );
       for (let m = 0; m <= 3; m += 1) {
         const mz = zc2 + Zn.lerp(-outerHalf, outerHalf, m / 3);
         box(ribGeos, 0.15, outerTop - outerBase, 0.075, side * (WALL_X - 0.28), (outerBase + outerTop) * 0.5, mz);
@@ -13372,7 +13362,9 @@ function createGothicShellComponent(mats) {
     const zc2 = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    for (const side of [-1, 1]) webGeos.push(makeAisleWeb(side, zA, zB));
+    for (const side of [-1, 1]) {
+      (fadeAisleWebGeos[side] || (fadeAisleWebGeos[side] = [])).push(makeAisleWeb(side, zA, zB));
+    }
     const bossMat = new pd({
       color: "#C9A961",
       emissive: "#E2BE72",
@@ -13380,39 +13372,24 @@ function createGothicShellComponent(mats) {
       metalness: 0.85,
       roughness: 0.32
     });
-    const bossGeos = [];
-    const outer = [
-      [3, 0],
-      [0, Math.min(2.4, half * 0.58)],
-      [-3, 0],
-      [0, -Math.min(2.4, half * 0.58)]
-    ];
-    for (const [x, dz] of outer) {
-      if (makeCutVaultY(x) < CUT_Y - 0.05) addBoss(bossGeos, x, makeCutVaultY(x) - 0.04, zc2 + dz, 0.175);
-    }
-    const bossMesh = new Bs(mergeClean(bossGeos), bossMat);
-    bossMesh.name = `gilt-bosses-${bay}`;
-    group.add(bossMesh);
-    wireGeos.push(...bossGeos);
     bayVisuals.push({ bossMat });
-    const clampRibY = (y2) => Math.min(y2, RIB_STUB_Y);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const cornerZ = zc2 + sz * half;
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.6, clampRibY(makeVaultY(4.6)), zc2 + sz * half * 0.48],
-          [0, clampRibY(APEX_Y), zc2]
+          [sx * 4.6, makeVaultY(4.6), zc2 + sz * half * 0.48],
+          [0, APEX_Y, zc2]
         ], 0.13, 24, 7);
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 6, clampRibY(makeVaultY(6)), Zn.lerp(cornerZ, zc2, 0.55)],
-          [sx * 3, clampRibY(makeVaultY(3)), zc2]
+          [sx * 6, makeVaultY(6), Zn.lerp(cornerZ, zc2, 0.55)],
+          [sx * 3, makeVaultY(3), zc2]
         ], 0.075, 20, 6);
-        tube(ribGeos, [
+        tubeCut(ribGeos, [
           [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.7, clampRibY(makeVaultY(4.7)), zc2 + sz * Math.min(1.4, half * 0.34)],
-          [0, clampRibY(APEX_Y), zc2 + sz * Math.min(2.4, half * 0.58)]
+          [sx * 4.7, makeVaultY(4.7), zc2 + sz * Math.min(1.4, half * 0.34)],
+          [0, APEX_Y, zc2 + sz * Math.min(2.4, half * 0.58)]
         ], 0.075, 20, 6);
       }
     }
@@ -13428,44 +13405,36 @@ function createGothicShellComponent(mats) {
       [1.15, -0.85],
       [3, 0]
     ];
-    for (const [x, dz] of starPlan) starPoints.push([x, makeCutVaultY(x) - 0.025, zc2 + dz]);
-    tube(ribGeos, starPoints, 0.11, 48, 6);
+    for (const [x, dz] of starPlan) starPoints.push([x, makeVaultY(x) - 0.025, zc2 + dz]);
+    tubeCut(ribGeos, starPoints, 0.11, 48, 6);
   }
   for (const z2 of VAULT_BOUNDARIES) {
-    const ribs = buildPointedArchRib({
-      spanHalf: PIER_X,
-      springY: SPRING_Y,
-      apexY: Math.min(APEX_Y, RIB_STUB_Y),
-      z: z2,
-      width: 0.24,
-      depth: 0.26,
-      segments: 32
-    });
-    ribGeos.push(...ribs);
+    for (const sx of [-1, 1]) {
+      const leg = [];
+      for (let i = 0; i <= 28; i += 1) {
+        const t2 = i / 28;
+        const x = sx * PIER_X * Math.pow(1 - t2, 0.88);
+        const y2 = SPRING_Y + (APEX_Y - SPRING_Y) * Math.sin(t2 * Math.PI * 0.5);
+        leg.push([x, y2, z2]);
+      }
+      tubeCut(ribGeos, leg, 0.135, 28, 7);
+    }
   }
-  tube(ribGeos, [[0, RIB_STUB_Y, Z_SOUTH], [0, RIB_STUB_Y, 1.25], [0, RIB_STUB_Y, Z_NORTH]], 0.13, 72, 7);
   const south = new Su();
   south.moveTo(-WALL_X, 0);
+  south.lineTo(-WALL_X, CUT_Y);
+  south.lineTo(0, CUT_Y);
+  south.lineTo(WALL_X, CUT_Y);
   south.lineTo(WALL_X, 0);
-  south.lineTo(WALL_X, 19.6);
-  south.lineTo(0, 24.95);
-  south.lineTo(-WALL_X, 19.6);
   south.closePath();
-  const southCut = new Su();
-  southCut.moveTo(-WALL_X, 0);
-  southCut.lineTo(-WALL_X, CUT_Y);
-  southCut.lineTo(0, CUT_Y);
-  southCut.lineTo(WALL_X, CUT_Y);
-  southCut.lineTo(WALL_X, 0);
-  southCut.closePath();
   for (const cx of [-7, 7]) {
     const hole = pointedShape(cx, 5.8, 2.2, 10);
-    if (hole.getPoints(8).every((p2) => p2.y < CUT_Y - 0.2)) southCut.holes.push(hole);
+    if (hole.getPoints(8).every((p2) => p2.y < CUT_Y - 0.2)) south.holes.push(hole);
   }
-  const southGeo = new Ku(southCut, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
+  const southGeo = new Ku(south, { depth: 0.85, bevelEnabled: false, curveSegments: 24 });
   southGeo.translate(0, 0, Z_SOUTH - 0.5);
   applyWorldPlanarUVs(southGeo, 0.3, 0.3);
-  stoneGeos.push(southGeo);
+  gableFadeGeos.push({ geos: [southGeo], outwardZ: 1, z: Z_SOUTH - 0.5 });
   box(goldGeos, 9, 0.16, 0.92, 0, CUT_Y - 0.1, Z_SOUTH - 0.44);
   for (const cx of [-7, 7]) {
     const glassGeo = new nd(pointedShape(cx, 5.8, 2.2, 10), 20);
@@ -13483,7 +13452,7 @@ function createGothicShellComponent(mats) {
   const northGeo = new Ku(north, { depth: 0.85, bevelEnabled: false, curveSegments: 20 });
   northGeo.translate(0, 0, Z_NORTH - 0.5);
   applyWorldPlanarUVs(northGeo, 0.3, 0.3);
-  stoneGeos.push(northGeo);
+  gableFadeGeos.push({ geos: [northGeo], outwardZ: -1, z: Z_NORTH - 0.5 });
   box(goldGeos, 9, 0.16, 0.92, 0, CUT_Y - 0.1, Z_NORTH - 0.44);
   for (const cx of [-6.2, 6.2]) {
     const hole = pointedShape(cx, 7.8, 2.55, Math.min(13.2, CUT_Y - 7.8 - 0.6));
@@ -13522,39 +13491,48 @@ function createGothicShellComponent(mats) {
   const webMesh = addMerged(webGeos, mats.navyWebMat, "navy-stellar-vault-webs", false);
   if (webMesh) webMesh.material.side = p;
   const fadeWalls = [];
-  function addFadeWall(geos, material, name, normalVec, zCenter) {
-    if (!geos.length) return;
-    const mat = material.clone();
+  function registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable = false) {
     mat.transparent = true;
     mat.opacity = 1;
-    mat.depthWrite = true;
-    const mesh = new Bs(mergeClean(geos), mat);
-    mesh.name = name;
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    group.add(mesh);
     fadeWalls.push({
       mesh,
       mat,
       normal: normalVec.clone(),
-      zCenter,
+      center: new Ci(centerX, 0, centerZ),
+      isGable,
       opacity: 1
     });
   }
+  function addFadeWall(geos, material, normalVec, centerX, centerZ, isGable = false) {
+    if (!geos.length) return;
+    const mat = material.clone();
+    const mesh = new Bs(mergeClean(geos), mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable);
+  }
   function updateFades(camera, dt2) {
     const damp = 1 - Math.exp(-Math.max(dt2, 1e-4) * 6);
+    const camHigh = camera.position.y > 13;
     for (let i = 0; i < fadeWalls.length; i += 1) {
       const w2 = fadeWalls[i];
-      const outward = _fadeTmp.set(w2.normal.x, 0, w2.normal.z);
-      const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(
-        _fadePos.set(0, 0, w2.zCenter)
-      );
+      const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(_fadePos.set(w2.center.x, 0, w2.center.z));
       const len = Math.hypot(toCam.x, toCam.z) || 1;
       toCam.x /= len;
       toCam.z /= len;
-      const facing = outward.x * toCam.x + outward.z * toCam.z;
-      const targetOpacity = facing > 0.55 ? Zn.mapLinear(facing, 0.55, 0.95, 1, 0.08) : 1;
-      const clamped = Zn.clamp(targetOpacity, 0.08, 1);
+      const facing = w2.normal.x * toCam.x + w2.normal.z * toCam.z;
+      let targetOpacity = 1;
+      if (w2.isGable) {
+        if (facing > 0.15 && camHigh) targetOpacity = 0.06;
+        else if (facing > 0.62) targetOpacity = 0.06;
+      } else {
+        const threshold = 0.12;
+        if (facing > threshold) {
+          targetOpacity = Zn.mapLinear(facing, threshold, 0.85, 1, 0.06);
+        }
+      }
+      const clamped = Zn.clamp(targetOpacity, 0.06, 1);
       w2.opacity += (clamped - w2.opacity) * damp;
       w2.mat.opacity = w2.opacity;
       w2.mesh.visible = w2.opacity > 0.1;
@@ -13568,27 +13546,47 @@ function createGothicShellComponent(mats) {
     if (camera) updateFades(camera, dt2);
   }
   for (const side of [-1, 1]) {
-    addFadeWall(
-      fadeStoneGeos[side],
-      mats.whiteMarbleMat,
-      `fadeable-outer-wall-${side}-stone`,
-      new Ci(side, 0, 0),
-      1.2
-    );
-    addFadeWall(
-      fadeGlassGeos[side],
-      mats.lancetGlassMat,
-      `fadeable-outer-wall-${side}-glass`,
-      new Ci(side, 0, 0),
-      1.2
-    );
-    addFadeWall(
-      fadeBackingGeos[side],
-      mats.windowSunBackingMat,
-      `fadeable-outer-wall-${side}-backing`,
-      new Ci(side, 0, 0),
-      1.2
-    );
+    const outward = new Ci(side, 0, 0);
+    const key = String(side);
+    for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
+      const zc2 = (VAULT_BOUNDARIES[bay] + VAULT_BOUNDARIES[bay + 1]) * 0.5;
+      const outerBay = fadeStoneGeos[key][bay];
+      if (outerBay && outerBay.length) {
+        addFadeWall(outerBay, mats.whiteMarbleMat, outward, side * WALL_X, zc2);
+      }
+      const glassBay = fadeGlassGeos[key][bay];
+      if (glassBay && glassBay.length) {
+        addFadeWall(glassBay, mats.lancetGlassMat, outward, side * WALL_X, zc2);
+      }
+      const backingBay = fadeBackingGeos[key][bay];
+      if (backingBay && backingBay.length) {
+        addFadeWall(backingBay, mats.windowSunBackingMat, outward, side * WALL_X, zc2);
+      }
+      const elevBay = fadeElevStone[key][bay];
+      if (elevBay && elevBay.length) {
+        addFadeWall(elevBay, mats.whiteMarbleMat, outward, side * PIER_X, zc2);
+      }
+      const elevNavyBay = fadeElevNavy[key][bay];
+      if (elevNavyBay && elevNavyBay.length) {
+        addFadeWall(elevNavyBay, mats.navyStoneMat, outward, side * PIER_X, zc2);
+      }
+    }
+    const aisleBayWebs = fadeAisleWebGeos[key];
+    if (aisleBayWebs && aisleBayWebs.length) {
+      const mat = mats.navyWebMat.clone();
+      mat.side = p;
+      const mesh = new Bs(mergeClean(aisleBayWebs), mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      group.add(mesh);
+      registerFadeObject(mesh, mat, outward, side * ((PIER_X + WALL_X) * 0.5), 1.2);
+    }
+    for (const entry of fadeElevGlass[key]) {
+      registerFadeObject(entry.mesh, entry.mat, outward, side * PIER_X, entry.zCenter);
+    }
+  }
+  for (const gable of gableFadeGeos) {
+    addFadeWall(gable.geos, mats.whiteMarbleMat, new Ci(0, 0, gable.outwardZ), 0, gable.z, true);
   }
   for (const geos of allStatic) wireGeos.push(...geos);
   const wireGeo = buildOrderedWireframe(mergeClean(wireGeos), 31, 0, 25, 0.24, 1);
@@ -15267,33 +15265,33 @@ var RADIUS_MAX = 58;
 var TWEEN_DURATION = 1.15;
 var TOUR_KF = [
   {
-    pos: [15.5, 14.5, 33.5],
-    att: [0, 3.4, 20],
+    pos: [13.5, 18.5, 34],
+    att: [0, 2, 19],
     stop: { id: "entrance", index: 0, label: "01/06 \xB7 \u5165\u53E3\u4E0E\u87BA\u65CB\u68AF" }
   },
   {
-    pos: [16, 13.5, 22],
-    att: [-5.6, 1.8, 14.5],
+    pos: [-19, 20.5, 16],
+    att: [-5.6, 1.6, 10.5],
     stop: { id: "nave-left", index: 1, label: "02/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u5DE6\u5217" }
   },
   {
-    pos: [-16, 13.5, 22],
-    att: [5.6, 1.8, 14.5],
+    pos: [19, 20.5, 16],
+    att: [5.6, 1.6, 10.5],
     stop: { id: "nave-right", index: 2, label: "03/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u53F3\u5217" }
   },
   {
-    pos: [0, 17.5, 40.5],
-    att: [0, 11.5, 27],
+    pos: [0, 18, 42],
+    att: [0, 11, 27],
     stop: { id: "organ", index: 3, label: "04/06 \xB7 \u7BA1\u98CE\u7434\u697C\u5ECA" }
   },
   {
-    pos: [8.5, 19.5, 2],
-    att: [0, 17.5, -4],
+    pos: [9.5, 21, 3],
+    att: [0, 15.5, -4.5],
     stop: { id: "vault", index: 4, label: "05/06 \xB7 \u661F\u5F62\u62F1\u9876\u4EF0\u89D2" }
   },
   {
-    pos: [7, 12.5, -8.5],
-    att: [0, 4.9, -20.5],
+    pos: [9, 18.5, -10],
+    att: [0, 4.4, -20.5],
     stop: { id: "painting", index: 5, label: "06/06 \xB7 \u672A\u7ADF\u4E4B\u4F5C" }
   },
   {
@@ -15355,7 +15353,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
           _prev.copy(bakedAtt[k2 - 1]).sub(bakedPos[k2 - 1]).normalize()
         ), -1, 1)
       );
-      const angPerMeter = dAngRad / Math.max(pMid, 0.01);
+      const dMid = pMid > 0.01 ? pMid : 0.01;
+      const angPerMeter = dAngRad / dMid;
       const edge = (0.42 + 0.58 * smooth01(0, 8, uMid * ds * CURVE_DIVS)) * (0.3 + 0.7 * smooth01(0, 10, 1 - uMid));
       const turnCap = 0.05 / Math.max(angPerMeter, 8e-3);
       accumT += ds / Math.max(0.35, edge * Math.min(1, turnCap));
@@ -15639,8 +15638,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       onStageChange?.("explore");
     }
     setCameraFov(fov);
-    const nextPos = _pos.set(camPosArr[0], camPosArr[1], camPosArr[2]);
-    const nextTgt = _look.set(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
+    const nextPos = new Ci(camPosArr[0], camPosArr[1], camPosArr[2]);
+    const nextTgt = new Ci(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
     if (snap) {
       tweenActive = false;
       target.copy(nextTgt);
