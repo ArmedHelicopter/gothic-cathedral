@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   applyWorldPlanarUVs,
   buildOrderedWireframe,
-  buildPointedArchRib,
   mergeClean,
   xform,
 } from './geo.js';
@@ -158,17 +157,6 @@ function addQuatrefoil(geos, side, x, y, z, radius = 0.11) {
   }
 }
 
-function addBoss(geos, x, y, z, radius) {
-  const sphere = new THREE.SphereGeometry(radius, 12, 8);
-  sphere.scale(1, 0.48, 1);
-  sphere.translate(x, y - radius * 0.22, z);
-  geos.push(sphere);
-  const ring = new THREE.TorusGeometry(radius * 0.92, radius * 0.12, 5, 16);
-  ring.rotateX(Math.PI * 0.5);
-  ring.translate(x, y - radius * 0.38, z);
-  geos.push(ring);
-}
-
 export function createGothicShellComponent(mats) {
   const group = new THREE.Group();
   group.name = 'perpendicularGothicShell';
@@ -190,7 +178,6 @@ export function createGothicShellComponent(mats) {
   const fadeElevStone = { '-1': [], 1: [] };
   const fadeElevNavy = { '-1': [], 1: [] };
   const fadeElevGlass = { '-1': [], 1: [] };
-  const fadeAisleWebGeos = { '-1': [], 1: [] };
   const gableFadeGeos = [];
   const gableFadeMeshes = [];
 
@@ -599,7 +586,7 @@ export function createGothicShellComponent(mats) {
       const clamped = THREE.MathUtils.clamp(targetOpacity, 0.06, 1.0);
       w.opacity += (clamped - w.opacity) * damp;
       w.mat.opacity = w.opacity;
-      w.mesh.visible = w.opacity > 0.1;
+      w.mesh.visible = w.opacity > 0.06;
       w.mat.depthWrite = w.opacity > 0.55;
     }
   }
@@ -608,7 +595,6 @@ export function createGothicShellComponent(mats) {
   const _ocAxis = new THREE.Vector3();
   const _ocS = new THREE.Vector3();
   const _ocLat = new THREE.Vector3();
-  const _fadeTmp = new THREE.Vector3();
   const _fadeDir = new THREE.Vector3();
   const _fadePos = new THREE.Vector3();
 
