@@ -121,6 +121,7 @@ async function init() {
   let realLoadProgress = 0.0;
   let heroine = null;
   let lastTourLighting = null;
+  const _focusTarget = new THREE.Vector3();
 
   let foundation = null;
   let gothicShell = null;
@@ -262,7 +263,8 @@ async function init() {
     pedestals?.update(dt, elapsed);
     chandeliers?.update(dt, elapsed, camera);
     organ?.update(dt, elapsed);
-    gothicShell?.update(dt, camera);
+    cameraRig.getFocusTarget(_focusTarget);
+    gothicShell?.update(dt, camera, _focusTarget);
     lighting.update(dt, elapsed, camera);
 
     renderAll();

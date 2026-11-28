@@ -13100,39 +13100,6 @@ function makeNaveWeb(zA, zB) {
   geo.computeVertexNormals();
   return geo;
 }
-function makeAisleWeb(side, zA, zB) {
-  const nx = 10;
-  const nz = 8;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  for (let j2 = 0; j2 <= nz; j2 += 1) {
-    const z2 = Zn.lerp(zA, zB, j2 / nz);
-    for (let i = 0; i <= nx; i += 1) {
-      const t2 = i / nx;
-      const x = side * Zn.lerp(PIER_X, WALL_X, t2);
-      const n = Math.abs(t2 - 0.5) * 2;
-      const y2 = 6.8 + 2.2 * Math.pow(Math.max(1e-4, 1 - n), 0.72);
-      positions.push(x, y2, z2);
-      uvs.push(t2, j2 / nz);
-    }
-  }
-  for (let j2 = 0; j2 < nz; j2 += 1) {
-    for (let i = 0; i < nx; i += 1) {
-      const a = j2 * (nx + 1) + i;
-      const b = a + 1;
-      const c2 = a + nx + 1;
-      const d2 = c2 + 1;
-      indices.push(a, c2, b, b, c2, d2);
-    }
-  }
-  const geo = new Es();
-  geo.setAttribute("position", new _s(positions, 3));
-  geo.setAttribute("uv", new _s(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
 function addQuatrefoil(geos, side, x, y2, z2, radius = 0.11) {
   for (let i = 0; i < 4; i += 1) {
     const a = i * Math.PI * 0.5;
@@ -13336,25 +13303,6 @@ function createGothicShellComponent(mats) {
         outerArch.push([side * (WALL_X - 0.3), archY(u2, outerHalf, shapeTop, (outerTop - outerBase) * 0.28), zc2 + u2]);
       }
       tube(ribGeos, outerArch, 0.1, 20, 6);
-      const aisleCenterX = side * ((PIER_X + WALL_X) * 0.5);
-      const aisleApexY = 9;
-      for (const cornerZ of [zA, zB]) {
-        tube(ribGeos, [
-          [side * PIER_X, 6.8, cornerZ],
-          [aisleCenterX, aisleApexY, zc2],
-          [side * WALL_X, 6.8, cornerZ]
-        ], 0.09, 20, 6);
-      }
-      tube(ribGeos, [
-        [side * PIER_X, 6.8, zA],
-        [aisleCenterX, aisleApexY, zc2],
-        [side * PIER_X, 6.8, zB]
-      ], 0.075, 20, 6);
-      tube(ribGeos, [
-        [side * WALL_X, 6.8, zA],
-        [aisleCenterX, aisleApexY, zc2],
-        [side * WALL_X, 6.8, zB]
-      ], 0.075, 20, 6);
     }
   }
   for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
@@ -13363,9 +13311,6 @@ function createGothicShellComponent(mats) {
     const zc2 = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    for (const side of [-1, 1]) {
-      (fadeAisleWebGeos[side] || (fadeAisleWebGeos[side] = [])).push(makeAisleWeb(side, zA, zB));
-    }
     const bossMat = new pd({
       color: "#C9A961",
       emissive: "#E2BE72",
@@ -13512,11 +13457,18 @@ function createGothicShellComponent(mats) {
   function registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable = false) {
     mat.transparent = true;
     mat.opacity = 1;
+    const geo = mesh.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const sphereCenter = new Ci();
+    geo.boundingBox.getCenter(sphereCenter);
+    const radius = geo.boundingBox.getSize(_regSize).length() * 0.5;
     fadeWalls.push({
       mesh,
       mat,
       normal: normalVec.clone(),
       center: new Ci(centerX, 0, centerZ),
+      sphereCenter,
+      radius,
       isGable,
       opacity: 1
     });
@@ -13530,9 +13482,15 @@ function createGothicShellComponent(mats) {
     group.add(mesh);
     registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable);
   }
-  function updateFades(camera, dt2) {
+  function updateFades(camera, dt2, focusTarget) {
     const damp = 1 - Math.exp(-Math.max(dt2, 1e-4) * 6);
     const camHigh = camera.position.y > 13;
+    let ocTotal = 0;
+    if (focusTarget) {
+      _ocAxis.copy(focusTarget).sub(camera.position);
+      ocTotal = _ocAxis.length();
+      if (ocTotal > 1e-3) _ocAxis.multiplyScalar(1 / ocTotal);
+    }
     for (let i = 0; i < fadeWalls.length; i += 1) {
       const w2 = fadeWalls[i];
       const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(_fadePos.set(w2.center.x, 0, w2.center.z));
@@ -13550,6 +13508,16 @@ function createGothicShellComponent(mats) {
           targetOpacity = Zn.mapLinear(facing, threshold, 0.85, 1, 0.06);
         }
       }
+      if (ocTotal > 1 && !w2.isGable) {
+        _ocS.copy(w2.sphereCenter).sub(camera.position);
+        const axial = _ocS.dot(_ocAxis);
+        if (axial > 1 && axial < ocTotal - 0.8) {
+          _ocLat.copy(_ocAxis).multiplyScalar(axial);
+          _ocLat.subVectors(_ocS, _ocLat);
+          const lateral = _ocLat.length();
+          if (lateral < w2.radius + 6.5) targetOpacity = Math.min(targetOpacity, 0.06);
+        }
+      }
       const clamped = Zn.clamp(targetOpacity, 0.06, 1);
       w2.opacity += (clamped - w2.opacity) * damp;
       w2.mat.opacity = w2.opacity;
@@ -13557,11 +13525,15 @@ function createGothicShellComponent(mats) {
       w2.mat.depthWrite = w2.opacity > 0.55;
     }
   }
+  const _regSize = new Ci();
+  const _ocAxis = new Ci();
+  const _ocS = new Ci();
+  const _ocLat = new Ci();
   const _fadeTmp = new Ci();
   const _fadeDir = new Ci();
   const _fadePos = new Ci();
-  function update(dt2, camera) {
-    if (camera) updateFades(camera, dt2);
+  function update(dt2, camera, focusTarget) {
+    if (camera) updateFades(camera, dt2, focusTarget);
   }
   for (const side of [-1, 1]) {
     const outward = new Ci(side, 0, 0);
@@ -13588,16 +13560,6 @@ function createGothicShellComponent(mats) {
       if (elevNavyBay && elevNavyBay.length) {
         addFadeWall(elevNavyBay, mats.navyStoneMat, outward, side * PIER_X, zc2);
       }
-    }
-    const aisleBayWebs = fadeAisleWebGeos[key];
-    if (aisleBayWebs && aisleBayWebs.length) {
-      const mat = mats.navyWebMat.clone();
-      mat.side = p;
-      const mesh = new Bs(mergeClean(aisleBayWebs), mat);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      group.add(mesh);
-      registerFadeObject(mesh, mat, outward, side * ((PIER_X + WALL_X) * 0.5), 1.2);
     }
     for (const entry of fadeElevGlass[key]) {
       registerFadeObject(entry.mesh, entry.mat, outward, side * PIER_X, entry.zCenter);
@@ -15413,6 +15375,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   }
   const target = OVERVIEW_TARGET.clone();
   const desiredTarget = OVERVIEW_TARGET.clone();
+  const focusPoint = OVERVIEW_TARGET.clone();
   const spherical = new gm();
   const desiredSpherical = new gm();
   function syncSphericalFromPos(posVec, tgtVec) {
@@ -15479,6 +15442,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     camera.position.copy(_pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
+    focusPoint.copy(_look);
     setCameraFov(CINEMA_FOV);
     emitTourProgress(clampedT);
   }
@@ -15642,6 +15606,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     if (snap) {
       target.copy(OVERVIEW_TARGET);
       desiredTarget.copy(OVERVIEW_TARGET);
+      focusPoint.copy(OVERVIEW_TARGET);
       camera.position.copy(OVERVIEW_POS);
       syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
       camera.up.set(0, 1, 0);
@@ -15665,6 +15630,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       tweenActive = false;
       target.copy(nextTgt);
       desiredTarget.copy(nextTgt);
+      focusPoint.copy(nextTgt);
       camera.position.copy(nextPos);
       syncSphericalFromPos(nextPos, nextTgt);
       camera.up.set(0, 1, 0);
@@ -15734,6 +15700,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       camera.position.y += Math.sin(e * Math.PI) * 1.4;
       target.lerpVectors(tweenStartTarget, tweenEndTarget, e);
       desiredTarget.copy(target);
+      focusPoint.copy(target);
       syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
@@ -15745,10 +15712,14 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
     spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
     target.lerp(desiredTarget, damping);
+    focusPoint.copy(target);
     _offset.setFromSpherical(spherical);
     camera.position.copy(target).add(_offset);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
+  }
+  function getFocusTarget(out) {
+    return out.copy(focusPoint);
   }
   function dispose() {
     domElement.removeEventListener("pointerdown", onPointerDown);
@@ -15771,6 +15742,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     zoomBy,
     getTourStops: () => TOUR_STOPS.map(({ id: id2, index, label, tStart }) => ({ id: id2, index, label, tStart })),
     getTourState,
+    getFocusTarget,
     setLoadingProgress,
     update,
     getStage: () => stage,
@@ -16534,6 +16506,7 @@ async function init() {
   let realLoadProgress = 0;
   let heroine = null;
   let lastTourLighting = null;
+  const _focusTarget = new Ci();
   let foundation = null;
   let gothicShell = null;
   let spiralStaircase = null;
@@ -16661,7 +16634,8 @@ async function init() {
     pedestals?.update(dt2, elapsed);
     chandeliers?.update(dt2, elapsed, camera);
     organ?.update(dt2, elapsed);
-    gothicShell?.update(dt2, camera);
+    cameraRig.getFocusTarget(_focusTarget);
+    gothicShell?.update(dt2, camera, _focusTarget);
     lighting.update(dt2, elapsed, camera);
     renderAll();
   }

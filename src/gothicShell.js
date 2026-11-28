@@ -148,40 +148,6 @@ function makeNaveWeb(zA, zB) {
   return geo;
 }
 
-function makeAisleWeb(side, zA, zB) {
-  const nx = 10;
-  const nz = 8;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  for (let j = 0; j <= nz; j += 1) {
-    const z = THREE.MathUtils.lerp(zA, zB, j / nz);
-    for (let i = 0; i <= nx; i += 1) {
-      const t = i / nx;
-      const x = side * THREE.MathUtils.lerp(PIER_X, WALL_X, t);
-      const n = Math.abs(t - 0.5) * 2;
-      const y = 6.8 + 2.2 * Math.pow(Math.max(0.0001, 1 - n), 0.72);
-      positions.push(x, y, z);
-      uvs.push(t, j / nz);
-    }
-  }
-  for (let j = 0; j < nz; j += 1) {
-    for (let i = 0; i < nx; i += 1) {
-      const a = j * (nx + 1) + i;
-      const b = a + 1;
-      const c = a + nx + 1;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function addQuatrefoil(geos, side, x, y, z, radius = 0.11) {
   for (let i = 0; i < 4; i += 1) {
     const a = i * Math.PI * 0.5;
@@ -385,26 +351,6 @@ export function createGothicShellComponent(mats) {
         outerArch.push([side * (WALL_X - 0.30), archY(u, outerHalf, shapeTop, (outerTop - outerBase) * 0.28), zc + u]);
       }
       tube(ribGeos, outerArch, 0.10, 20, 6);
-
-      const aisleCenterX = side * ((PIER_X + WALL_X) * 0.5);
-      const aisleApexY = 9.0;
-      for (const cornerZ of [zA, zB]) {
-        tube(ribGeos, [
-          [side * PIER_X, 6.8, cornerZ],
-          [aisleCenterX, aisleApexY, zc],
-          [side * WALL_X, 6.8, cornerZ],
-        ], 0.09, 20, 6);
-      }
-      tube(ribGeos, [
-        [side * PIER_X, 6.8, zA],
-        [aisleCenterX, aisleApexY, zc],
-        [side * PIER_X, 6.8, zB],
-      ], 0.075, 20, 6);
-      tube(ribGeos, [
-        [side * WALL_X, 6.8, zA],
-        [aisleCenterX, aisleApexY, zc],
-        [side * WALL_X, 6.8, zB],
-      ], 0.075, 20, 6);
     }
   }
 
@@ -414,11 +360,7 @@ export function createGothicShellComponent(mats) {
     const zc = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    // Dollhouse: aisle vault webs join the per-side fade set so the camera-facing
-    // aisle roof dissolves with the outer wall.
-    for (const side of [-1, 1]) {
-      (fadeAisleWebGeos[side] || (fadeAisleWebGeos[side] = [])).push(makeAisleWeb(side, zA, zB));
-    }
+    // Dollhouse: aisle vault roofs are REMOVED entirely (open aisles like the open nave)
 
     // Gilt bosses all sit above the cutaway plane and are removed with the vault;
     // keep a bay material entry so illumination bookkeeping stays 8-slot compatible.
@@ -573,19 +515,30 @@ export function createGothicShellComponent(mats) {
   const webMesh = addMerged(webGeos, mats.navyWebMat, 'navy-stellar-vault-webs', false);
   if (webMesh) webMesh.material.side = THREE.DoubleSide;
 
-  // ---- Dollhouse view-fade: wall segments facing the camera dissolve smoothly ----
-  // Each fadeable segment keeps its own material clone; opacity follows how head-on
-  // the segment's outward normal points at the camera, damped per frame (no popping).
+  // ---- Dollhouse view-fade ----
+  // Every near-side element (walls, glass + tracery, triforium panels, aisle roofs, gables)
+  // keeps its own material clone and dissolves smoothly. A segment fades when EITHER
+  // (a) its outward normal faces the camera (near side), OR
+  // (b) it geometrically occludes the current focus target (camera->focus ray passes
+  //       within its bounding sphere before reaching the target) — so tour stops and
+  //       pedestal close-ups are never blocked. Far-side segments stay solid.
   const fadeWalls = [];
 
   function registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable = false) {
     mat.transparent = true;
     mat.opacity = 1;
+    const geo = mesh.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const sphereCenter = new THREE.Vector3();
+    geo.boundingBox.getCenter(sphereCenter);
+    const radius = geo.boundingBox.getSize(_regSize).length() * 0.5;
     fadeWalls.push({
       mesh,
       mat,
       normal: normalVec.clone(),
       center: new THREE.Vector3(centerX, 0, centerZ),
+      sphereCenter,
+      radius,
       isGable,
       opacity: 1,
     });
@@ -601,9 +554,18 @@ export function createGothicShellComponent(mats) {
     registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable);
   }
 
-  function updateFades(camera, dt) {
+  function updateFades(camera, dt, focusTarget) {
     const damp = 1 - Math.exp(-Math.max(dt, 0.0001) * 6.0);
     const camHigh = camera.position.y > 13.0;
+
+    // Camera -> focus axis for the occlusion test
+    let ocTotal = 0;
+    if (focusTarget) {
+      _ocAxis.copy(focusTarget).sub(camera.position);
+      ocTotal = _ocAxis.length();
+      if (ocTotal > 1e-3) _ocAxis.multiplyScalar(1 / ocTotal);
+    }
+
     for (let i = 0; i < fadeWalls.length; i += 1) {
       const w = fadeWalls[i];
       const toCam = _fadeDir.set(camera.position.x, 0, camera.position.z).sub(_fadePos.set(w.center.x, 0, w.center.z));
@@ -611,17 +573,27 @@ export function createGothicShellComponent(mats) {
       toCam.x /= len;
       toCam.z /= len;
       const facing = w.normal.x * toCam.x + w.normal.z * toCam.z;
-      // Gables are huge occluders: fade whenever the high camera is on their outside.
-      // Side wall segments fade whenever the camera is on that side at all (dollhouse rule:
-      // walls between the exterior camera and the interior dissolve).
       let targetOpacity = 1.0;
       if (w.isGable) {
+        // Gables: fade whenever the camera is on their outside (they are huge occluders)
         if (facing > 0.15 && camHigh) targetOpacity = 0.06;
         else if (facing > 0.62) targetOpacity = 0.06;
       } else {
         const threshold = 0.12;
         if (facing > threshold) {
           targetOpacity = THREE.MathUtils.mapLinear(facing, threshold, 0.85, 1.0, 0.06);
+        }
+      }
+      // Occlusion test: the segment's bounding sphere crosses the camera->focus ray
+      // before the focus target — it blocks the view of what we're looking at.
+      if (ocTotal > 1.0 && !w.isGable) {
+        _ocS.copy(w.sphereCenter).sub(camera.position);
+        const axial = _ocS.dot(_ocAxis);
+        if (axial > 1.0 && axial < ocTotal - 0.8) {
+          _ocLat.copy(_ocAxis).multiplyScalar(axial);
+          _ocLat.subVectors(_ocS, _ocLat);
+          const lateral = _ocLat.length();
+          if (lateral < w.radius + 6.5) targetOpacity = Math.min(targetOpacity, 0.06);
         }
       }
       const clamped = THREE.MathUtils.clamp(targetOpacity, 0.06, 1.0);
@@ -632,12 +604,16 @@ export function createGothicShellComponent(mats) {
     }
   }
 
+  const _regSize = new THREE.Vector3();
+  const _ocAxis = new THREE.Vector3();
+  const _ocS = new THREE.Vector3();
+  const _ocLat = new THREE.Vector3();
   const _fadeTmp = new THREE.Vector3();
   const _fadeDir = new THREE.Vector3();
   const _fadePos = new THREE.Vector3();
 
-  function update(dt, camera) {
-    if (camera) updateFades(camera, dt);
+  function update(dt, camera, focusTarget) {
+    if (camera) updateFades(camera, dt, focusTarget);
   }
 
   // Register fadeable segments: outer aisle walls + three-storey elevation, per side per bay
@@ -666,17 +642,6 @@ export function createGothicShellComponent(mats) {
       if (elevNavyBay && elevNavyBay.length) {
         addFadeWall(elevNavyBay, mats.navyStoneMat, outward, side * PIER_X, zc);
       }
-    }
-    // Aisle vault webs (per side): fade with the wall; keep DoubleSide like the static webs
-    const aisleBayWebs = fadeAisleWebGeos[key];
-    if (aisleBayWebs && aisleBayWebs.length) {
-      const mat = mats.navyWebMat.clone();
-      mat.side = THREE.DoubleSide;
-      const mesh = new THREE.Mesh(mergeClean(aisleBayWebs), mat);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      group.add(mesh);
-      registerFadeObject(mesh, mat, outward, side * ((PIER_X + WALL_X) * 0.5), 1.2);
     }
     // Clerestory glass meshes (per-bay materials) register directly
     for (const entry of fadeElevGlass[key]) {

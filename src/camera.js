@@ -164,6 +164,7 @@ export function createCameraController(
   // ---- Explore-mode spherical orbit state ----
   const target = OVERVIEW_TARGET.clone();
   const desiredTarget = OVERVIEW_TARGET.clone();
+  const focusPoint = OVERVIEW_TARGET.clone();
   const spherical = new THREE.Spherical();
   const desiredSpherical = new THREE.Spherical();
 
@@ -240,6 +241,7 @@ function applyOverviewPose(p01 = 1) {
     camera.position.copy(_pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
+    focusPoint.copy(_look);
     setCameraFov(CINEMA_FOV);
     emitTourProgress(clampedT);
   }
@@ -426,6 +428,7 @@ function applyOverviewPose(p01 = 1) {
     if (snap) {
       target.copy(OVERVIEW_TARGET);
       desiredTarget.copy(OVERVIEW_TARGET);
+      focusPoint.copy(OVERVIEW_TARGET);
       camera.position.copy(OVERVIEW_POS);
       syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
       camera.up.set(0, 1, 0);
@@ -451,6 +454,7 @@ function applyOverviewPose(p01 = 1) {
       tweenActive = false;
       target.copy(nextTgt);
       desiredTarget.copy(nextTgt);
+      focusPoint.copy(nextTgt);
       camera.position.copy(nextPos);
       syncSphericalFromPos(nextPos, nextTgt);
       camera.up.set(0, 1, 0);
@@ -528,6 +532,7 @@ function applyOverviewPose(p01 = 1) {
       camera.position.y += Math.sin(e * Math.PI) * 1.4;
       target.lerpVectors(tweenStartTarget, tweenEndTarget, e);
       desiredTarget.copy(target);
+      focusPoint.copy(target);
       syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
@@ -540,11 +545,16 @@ function applyOverviewPose(p01 = 1) {
     spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
     spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
     target.lerp(desiredTarget, damping);
+    focusPoint.copy(target);
 
     _offset.setFromSpherical(spherical);
     camera.position.copy(target).add(_offset);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
+  }
+
+  function getFocusTarget(out) {
+    return out.copy(focusPoint);
   }
 
   function dispose() {
@@ -569,6 +579,7 @@ function applyOverviewPose(p01 = 1) {
     zoomBy,
     getTourStops: () => TOUR_STOPS.map(({ id, index, label, tStart }) => ({ id, index, label, tStart })),
     getTourState,
+    getFocusTarget,
     setLoadingProgress,
     update,
     getStage: () => stage,
