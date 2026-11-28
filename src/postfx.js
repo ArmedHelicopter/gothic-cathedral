@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 
 /**
- * High-precision HDR Post-Processing with NaN/Inf sanitization, highlight bloom,
- * and velocity-linked radial FPV Dive Motion Blur.
+ * 2.5D HD-2D diorama post-processing:
+ * 1) linear HDR scene into MSAA WebGLRenderTarget (HalfFloat where supported)
+ * 2) separable 7-tap Gaussian blur at 1/3 resolution (NaN-sanitized)
+ * 3) tilt-shift miniature focal band (homepage HD-2D look) + highlight bloom +
+ *    indigo edge vignette + single-pass ACESFilmic & sRGB
  */
 export function createCathedralPostFX(renderer, width, height, dpr = 1) {
   const isWebGL2 = renderer.capabilities.isWebGL2;
@@ -88,7 +91,8 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomBoost: { value: 0 },
       uBloomTint: { value: new THREE.Vector3(1.0, 0.99, 0.96) },
       uVignetteTint: { value: new THREE.Vector3(0.015, 0.035, 0.11) },
-      uMotionBlur: { value: 0.0 },
+      uTiltShift: { value: 1.0 },
+      uFocusBand: { value: new THREE.Vector2(0.30, 0.78) },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -98,11 +102,12 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uniform sampler2D tScene;
       uniform sampler2D tBlur;
       uniform float uBloomThreshold;
-        uniform float uBloomStrength;
-        uniform float uBloomBoost;
+      uniform float uBloomStrength;
+      uniform float uBloomBoost;
       uniform vec3 uBloomTint;
       uniform vec3 uVignetteTint;
-      uniform float uMotionBlur;
+      uniform float uTiltShift;
+      uniform vec2 uFocusBand;
       varying vec2 vUv;
       vec3 safeHDR(vec3 c) {
         return vec3(
@@ -112,21 +117,15 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
         );
       }
       void main() {
-        vec3 col = safeHDR(texture2D(tScene, vUv).rgb);
-
-        if (uMotionBlur > 0.005) {
-          vec2 off = vUv - vec2(0.5);
-          float r2 = dot(off, off);
-          vec3 radSum = col;
-          for (int i = 1; i <= 5; i++) {
-            float k = float(i) * 0.2;
-            vec2 su = clamp(vUv - off * (k * r2 * uMotionBlur * 0.22), 0.002, 0.998);
-            radSum += safeHDR(texture2D(tScene, su).rgb);
-          }
-          col = mix(col, radSum / 6.0, clamp(uMotionBlur * (0.25 + r2 * 1.4), 0.0, 0.82));
-        }
-
+        vec3 sharp = safeHDR(texture2D(tScene, vUv).rgb);
         vec3 blurCol = safeHDR(texture2D(tBlur, vUv).rgb);
+
+        // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
+        float dy = max(0.0, uFocusBand.x - vUv.y) * 1.45 + max(0.0, vUv.y - uFocusBand.y) * 1.55;
+        float coc = smoothstep(0.0, 0.24, dy);
+        vec3 col = mix(sharp, blurCol, coc * 0.72 * uTiltShift);
+
+        // Highlight bloom in linear HDR space (existing cathedral look)
         vec3 hi = clamp(blurCol - vec3(uBloomThreshold), vec3(0.0), vec3(14.0));
         col += hi * uBloomTint * (uBloomStrength + uBloomBoost);
 
@@ -148,12 +147,12 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
 
   const lastStats = { calls: 0, triangles: 0 };
 
-  function setMotionBlur(strength = 0) {
-    compositeMat.uniforms.uMotionBlur.value = THREE.MathUtils.clamp(strength, 0, 1);
-  }
-
   function setBloomBoost(strength = 0) {
     compositeMat.uniforms.uBloomBoost.value = THREE.MathUtils.clamp(strength, 0, 0.35);
+  }
+
+  function setTiltShift(strength = 1) {
+    compositeMat.uniforms.uTiltShift.value = THREE.MathUtils.clamp(strength, 0, 1);
   }
 
   function setSize(w, h, nextDpr = 1) {
@@ -216,8 +215,8 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
   return {
     group: new THREE.Group(),
     render,
-    setMotionBlur,
     setBloomBoost,
+    setTiltShift,
     setSize,
     getSceneStats: () => lastStats,
     dispose,
