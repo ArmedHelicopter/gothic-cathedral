@@ -94,7 +94,7 @@ async function init() {
   renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 0.35, 220);
+  const camera = new THREE.PerspectiveCamera(24, window.innerWidth / window.innerHeight, 1.0, 260);
 
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);

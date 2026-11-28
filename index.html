@@ -14536,7 +14536,7 @@ function smooth012(a, b, v) {
 function createLightingComponent(scene, renderer, mats) {
   const group = new jl();
   group.name = "lighting";
-  const BASE_FOG_DENSITY = 75e-4;
+  const BASE_FOG_DENSITY = 32e-4;
   scene.background = new Kr("#0A1230");
   scene.fog = new nc("#0B1430", BASE_FOG_DENSITY);
   let keyLight;
@@ -15255,13 +15255,13 @@ function createInteriorCollider() {
 }
 
 // src/camera.js
-var OVERVIEW_POS = new Ci(30, 25.5, 41);
-var OVERVIEW_TARGET = new Ci(0, 5.2, 0.5);
+var OVERVIEW_POS = new Ci(34.6, 84.4, 107.5);
+var OVERVIEW_TARGET = new Ci(0, 6, 1);
 var CINEMA_FOV = 24;
-var PHI_MIN = 0.38;
-var PHI_MAX = 1.08;
-var RADIUS_MIN = 14;
-var RADIUS_MAX = 58;
+var PHI_MIN = 0.489;
+var PHI_MAX = 1.186;
+var RADIUS_MIN = 10;
+var RADIUS_MAX = 145;
 var TWEEN_DURATION = 1.15;
 var TOUR_KF = [
   {
@@ -15433,8 +15433,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     const p2 = Zn.clamp(p01, 0, 1);
     camera.position.set(
       OVERVIEW_POS.x,
-      OVERVIEW_POS.y + (1 - p2) * 2.4,
-      OVERVIEW_POS.z + (1 - p2) * 3
+      OVERVIEW_POS.y + (1 - p2) * 4,
+      OVERVIEW_POS.z + (1 - p2) * 5
     );
     camera.up.set(0, 1, 0);
     camera.lookAt(OVERVIEW_TARGET);
@@ -16492,7 +16492,7 @@ async function init() {
   renderer.toneMappingExposure = 1.04;
   renderer.localClippingEnabled = true;
   const scene = new rc();
-  const camera = new Js(24, window.innerWidth / window.innerHeight, 0.35, 220);
+  const camera = new Js(24, window.innerWidth / window.innerHeight, 1, 260);
   const textures = createCathedralTextures(renderer);
   const matFactory = createCathedralMaterials(textures);
   const { mats } = matFactory;

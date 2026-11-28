@@ -9,14 +9,14 @@ import { smooth01 } from './geo.js';
  * 4) 'explore'   : damped spherical drag-orbit (elevation clamp) + wheel zoom, telephoto fov 24
  */
 
-const OVERVIEW_POS = new THREE.Vector3(30.0, 25.5, 41.0);
-const OVERVIEW_TARGET = new THREE.Vector3(0.0, 5.2, 0.5);
+const OVERVIEW_POS = new THREE.Vector3(34.6, 84.4, 107.5);
+const OVERVIEW_TARGET = new THREE.Vector3(0.0, 6.0, 1.0);
 const CINEMA_FOV = 24;
 
-const PHI_MIN = 0.38; // ~68deg from zenith -> ~22deg elevation
-const PHI_MAX = 1.08; // ~62deg elevation from horizon
-const RADIUS_MIN = 14.0;
-const RADIUS_MAX = 58.0;
+const PHI_MIN = 0.489; // 62deg elevation cap
+const PHI_MAX = 1.186; // 22deg elevation floor
+const RADIUS_MIN = 10.0;
+const RADIUS_MAX = 145.0;
 const TWEEN_DURATION = 1.15;
 
 // Guided tour stops (pos, look-at target, label) — high oblique telephoto with
@@ -207,17 +207,17 @@ export function createCameraController(
     });
   }
 
-  function applyOverviewPose(p01 = 1) {
-    const p = THREE.MathUtils.clamp(p01, 0, 1);
-    camera.position.set(
-      OVERVIEW_POS.x,
-      OVERVIEW_POS.y + (1 - p) * 2.4,
-      OVERVIEW_POS.z + (1 - p) * 3.0
-    );
-    camera.up.set(0, 1, 0);
-    camera.lookAt(OVERVIEW_TARGET);
-    setCameraFov(CINEMA_FOV);
-  }
+function applyOverviewPose(p01 = 1) {
+  const p = THREE.MathUtils.clamp(p01, 0, 1);
+  camera.position.set(
+    OVERVIEW_POS.x,
+    OVERVIEW_POS.y + (1 - p) * 4.0,
+    OVERVIEW_POS.z + (1 - p) * 5.0
+  );
+  camera.up.set(0, 1, 0);
+  camera.lookAt(OVERVIEW_TARGET);
+  setCameraFov(CINEMA_FOV);
+}
 
   function applyMaterializeAt(m01) {
     const m = THREE.MathUtils.clamp(m01, 0, 1);

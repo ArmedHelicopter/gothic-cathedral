@@ -8,7 +8,7 @@ function smooth01(a, b, v) {
 export function createLightingComponent(scene, renderer, mats) {
   const group = new THREE.Group();
   group.name = 'lighting';
-  const BASE_FOG_DENSITY = 0.0075;
+  const BASE_FOG_DENSITY = 0.0032;
   scene.background = new THREE.Color('#0A1230');
   scene.fog = new THREE.FogExp2('#0B1430', BASE_FOG_DENSITY);
 
