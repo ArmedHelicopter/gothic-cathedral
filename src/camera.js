@@ -33,7 +33,8 @@ const FOLLOW_R_MAX = 46.0;
 const FOLLOW_EYE_Y = 1.3;
 const FOLLOW_LEAD_Y = 0.8;
 const FOLLOW_LEAD_Z = 3.0;
-const HEROINE_START = new THREE.Vector3(0.0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, 6.0 - FOLLOW_LEAD_Z);
+// The heroine starts on the intro's final eye-level spot (0, 12)
+const HEROINE_START = new THREE.Vector3(0.0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, 12.0 - FOLLOW_LEAD_Z);
 const FOLLOW_START_POS = new THREE.Vector3().setFromSpherical(
   new THREE.Spherical(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA)
 ).add(HEROINE_START);
@@ -46,9 +47,9 @@ const TWEEN_DURATION = 1.15;
 
 // Opening sequence (restored from the first-person build, then lifted into the diorama):
 //   dive   : straight down the spiral stairwell to eye level
-//   lookup : tilt up toward the brass chandeliers (the diorama cut has no vault)
+//   lookup : tilt up into the stellar vault
 //   ignite : chandeliers light near->far, settle facing the veiled painting
-//   rise   : pull back and up out of the cut into the dollhouse overview
+//   rise   : glide back from eye level to the heroine, who now stands where you stood
 const STAIRWELL_POS = new THREE.Vector3(0.0, 15.8, 18.0);
 const SOVEREIGN_POS = new THREE.Vector3(0.0, 1.6, 12.0);
 const SOVEREIGN_TARGET = new THREE.Vector3(0.0, 4.75, -20.5);
@@ -56,17 +57,18 @@ const SOVEREIGN_PITCH = Math.atan2(
   SOVEREIGN_TARGET.y - SOVEREIGN_POS.y,
   Math.abs(SOVEREIGN_TARGET.z - SOVEREIGN_POS.z)
 );
+// Timings, poses and lighting below are the original first-person intro, verbatim.
 const T_DIVE = 2.4;
 const T_LOOK = 1.0;
 const T_IGNITE = 2.5;
-const T_RISE = 3.4;
+const T_RISE = 2.2; // hand-off glide from eye level back to the heroine
 const AUTOPLAY_DURATION = T_DIVE + T_LOOK + T_IGNITE + T_RISE;
 const B_LOOK = T_DIVE / AUTOPLAY_DURATION;
 const B_IGNITE = (T_DIVE + T_LOOK) / AUTOPLAY_DURATION;
 const B_RISE = (T_DIVE + T_LOOK + T_IGNITE) / AUTOPLAY_DURATION;
 const TOUR_STOPS = [
   { id: 'dive', index: 0, label: '序 · 螺旋阶梯俯冲', tStart: 0 },
-  { id: 'chandeliers', index: 1, label: '仰望 · 黄铜吊灯', tStart: B_LOOK },
+  { id: 'vault', index: 1, label: '仰望 · 星形拱顶', tStart: B_LOOK },
   { id: 'ignite', index: 2, label: '点灯 · 未竟之作', tStart: B_IGNITE },
   { id: 'follow', index: -1, label: '导览少女 · 点击地面前往', tStart: B_RISE },
 ];
@@ -82,7 +84,7 @@ export function createCameraController(
 
   let matElapsed = 0;
   let matFrozen = false;
-  const MAT_DURATION = 1.60;
+  const MAT_DURATION = 1.35;
 
   let tourElapsed = 0;
   let tourPaused = false;
@@ -101,8 +103,7 @@ export function createCameraController(
   // Pull back out of first person, up and behind the heroine into the 2.5D follow view
   const risePosCurve = new THREE.CatmullRomCurve3([
     SOVEREIGN_POS.clone(),
-    new THREE.Vector3(0.0, 4.5, 17.0),
-    new THREE.Vector3(0.0, 12.5, 25.5),
+    new THREE.Vector3(0.0, 4.0, 20.0),
     FOLLOW_START_POS.clone(),
   ], false, 'centripetal', 0.5);
 
@@ -177,6 +178,11 @@ export function createCameraController(
   }
 
   let tiltShift = 1;
+  let motionBlur = 0;
+  let bloomBoost = 0;
+  const DARK = (ambient) => ({ ambient, lamps: [0, 0, 0, 0], corona: 0, pools: 0, painting: 0 });
+  const FULL = { ambient: 1, lamps: [1, 1, 1, 1], corona: 1, pools: 1, painting: 1 };
+  let lights = DARK(0.65);
 
   function emitTourProgress(rawT) {
     const stop = getStopForProgress(rawT);
@@ -187,6 +193,9 @@ export function createCameraController(
       stopId: stop.id,
       stopLabel: stop.label,
       tiltShift,
+      motionBlur,
+      bloomBoost,
+      lights,
     });
   }
 
@@ -210,12 +219,14 @@ export function createCameraController(
   function applyMaterializeAt(m01) {
     const m = THREE.MathUtils.clamp(m01, 0, 1);
     applyStairwellPose((1 - smooth01(0, 1, m)) * 1.0);
-    const scanY = THREE.MathUtils.lerp(20.5, -1.4, smooth01(0.0, 0.96, m));
-    onMaterializeStep?.({ m, scanY, tiltShift: 0 });
+    const scanY = THREE.MathUtils.lerp(16.5, -1.4, smooth01(0.0, 0.96, m));
+    onMaterializeStep?.({ m, scanY, tiltShift: 0, lights: DARK(0.65) });
   }
 
   function applyTourAt(rawT) {
     const sec = THREE.MathUtils.clamp(rawT, 0, 1) * AUTOPLAY_DURATION;
+    motionBlur = 0;
+    bloomBoost = 0;
     if (sec < T_DIVE) {
       const u = sec / T_DIVE;
       const curveT = THREE.MathUtils.clamp(1.0 - Math.pow(1.0 - u, 1.32), 0, 1);
@@ -224,32 +235,49 @@ export function createCameraController(
       const stretch = Math.sin(smooth01(0.06, 0.92, u) * Math.PI);
       setCameraFov(THREE.MathUtils.lerp(54, 50, u) + stretch * 20.0);
       setCameraNear(0.1);
+      motionBlur = Math.sin(smooth01(0.08, 0.90, u) * Math.PI) * 0.58;
+      lights = DARK(0.55);
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK) {
       const u = (sec - T_DIVE) / T_LOOK;
-      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.02, 0.42, smooth01(0, 1, u)));
+      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.02, 1.10, smooth01(0, 1, u)));
       setCameraFov(THREE.MathUtils.lerp(50, 58, smooth01(0, 1, u)));
       setCameraNear(0.1);
+      lights = DARK(THREE.MathUtils.lerp(0.55, 0.15, smooth01(0, 0.30, u)));
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
       const t = sec - T_DIVE - T_LOOK;
       const settle = smooth01(0.5, T_IGNITE, t);
-      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.42, SOVEREIGN_PITCH, settle));
+      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(1.10, SOVEREIGN_PITCH, settle));
       setCameraFov(THREE.MathUtils.lerp(58, 48, settle));
       setCameraNear(0.1);
+      let pulse = 0;
+      for (let i = 0; i < 4; i += 1) {
+        const d = (t - (i * 0.35 + 0.18)) / 0.11;
+        pulse += Math.exp(-d * d) * 0.085;
+      }
+      bloomBoost = Math.min(0.20, pulse);
+      lights = {
+        ambient: 0.15 + 0.85 * smooth01(0.15, 2.05, t),
+        lamps: [0, 1, 2, 3].map((i) => smooth01(i * 0.35, i * 0.35 + 0.42, t)),
+        corona: smooth01(1.35, 2.05, t),
+        pools: smooth01(0.55, 1.65, t),
+        painting: smooth01(1.80, 2.48, t),
+      };
       tiltShift = 0;
     } else {
       const u = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
       const e = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
       risePosCurve.getPoint(e, _pos);
-      _look.lerpVectors(SOVEREIGN_TARGET, HEROINE_START, smooth01(0.0, 0.75, e));
+      _look.lerpVectors(SOVEREIGN_TARGET, HEROINE_START, smooth01(0.0, 0.8, e));
       camera.position.copy(_pos);
       camera.up.set(0, 1, 0);
       camera.lookAt(_look);
       focusPoint.copy(_look);
-      setCameraFov(THREE.MathUtils.lerp(48, CINEMA_FOV, smooth01(0.15, 1.0, e)));
-      tiltShift = smooth01(0.55, 1.0, e);
-      setCameraNear(THREE.MathUtils.lerp(0.1, FOLLOW_RADIUS * FOLLOW_NEAR_K, smooth01(0.45, 1.0, e)));
+      setCameraFov(THREE.MathUtils.lerp(48, CINEMA_FOV, smooth01(0.1, 1.0, e)));
+      setCameraNear(THREE.MathUtils.lerp(0.1, FOLLOW_RADIUS * FOLLOW_NEAR_K, smooth01(0.4, 1.0, e)));
+      lights = FULL;
+      tiltShift = smooth01(0.5, 1.0, e);
     }
     emitTourProgress(THREE.MathUtils.clamp(rawT, 0, 1));
   }
@@ -345,7 +373,8 @@ export function createCameraController(
   // ---- stage control API ----
   function setLoadingProgress(p01) {
     setStage('loading');
-    applyStairwellPose((1 - THREE.MathUtils.clamp(p01, 0, 1)) * 1.4);
+    // y 17.2 -> 16.8 while loading, exactly as the original
+    applyStairwellPose(1.4 - THREE.MathUtils.clamp(p01, 0, 1) * 0.4);
   }
 
   function startMaterialize() {

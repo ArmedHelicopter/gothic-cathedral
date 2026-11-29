@@ -59,7 +59,8 @@ function exhibitDioramaPose(id) {
   return {
     camPos: [-sign * 6.4, 5.4, pz + approach * 6.8],
     camTarget: [px, 1.5, pz],
-    stand: [-sign * 4.1, 0, pz + approach * 1.9],
+    // beside the pedestal on the camera side, so she is in the close-up frame
+    stand: [sign * 4.0, 0, pz + approach * 1.6],
   };
 }
 
@@ -129,6 +130,7 @@ async function init() {
   let pedestals = null;
   let chandeliers = null;
   let organ = null;
+  let vaultWebMesh = null;
 
   function applyLoadingVisuals(p01) {
     const p = THREE.MathUtils.clamp(p01, 0, 1);
@@ -165,23 +167,27 @@ async function init() {
     lighting.setMaterializeProgress(1.0);
     lighting.setIntroVisuals(FULLY_LIT);
     postfx.setBloomBoost(0.0);
+    postfx.setMotionBlur(0.0);
     postfx.setTiltShift(1);
   }
 
   cameraRig = createCameraController(camera, canvas, collider, {
-    onMaterializeStep({ m, scanY }) {
+    onMaterializeStep({ m, scanY, lights }) {
       applyMaterializeVisuals(m, scanY);
+      if (lights) lighting.setIntroVisuals(lights);
     },
     onTourStep(info) {
       if (!info) return;
       ui?.updateTour(info);
       // Cathedral beats: chandelier ignition (near->far), painting gold beam late in the tour
-      const lights = lightingForTourProgress(info.progress);
+      // Original intro lighting: dark dive, near-black look-up, chandeliers ignite near->far
+      const lights = info.lights || lightingForTourProgress(info.progress);
       lighting.setIntroVisuals(lights);
       lighting.setMaterializeProgress(1.0);
       lastTourLighting = lights;
       postfx.setTiltShift(info.tiltShift ?? 1);
-      postfx.setBloomBoost(0.08 * smooth01(0.36, 0.6, info.progress) * (1 - smooth01(0.7, 1.0, info.progress)));
+      postfx.setMotionBlur(info.motionBlur || 0);
+      postfx.setBloomBoost(info.bloomBoost || 0);
     },
     onStageChange(stage) {
       ui?.setStage(stage);
@@ -275,6 +281,10 @@ async function init() {
     chandeliers?.update(dt, elapsed, camera);
     organ?.update(dt, elapsed);
     if (heroine) {
+      // Hidden during the first-person intro; she appears as the camera pulls back behind her
+      const st = cameraRig.getStage();
+      heroine.group.visible = st === 'explore'
+        || (st === 'autoplay' && cameraRig.getTourState().stopId === 'follow');
       heroine.getPosition(_heroinePos);
       cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
     }
@@ -285,6 +295,9 @@ async function init() {
     if (foundation) foundation.mezzGroup.visible = !southBlocks;
     if (organ) organ.group.visible = !southBlocks;
     if (spiralStaircase) spiralStaircase.group.visible = !southBlocks;
+    // Overview from above the roof: lift the vault webs so the interior shows (ribs stay as a lattice)
+    if (!vaultWebMesh && gothicShell) vaultWebMesh = gothicShell.group.getObjectByName('navy-stellar-vault-webs') || null;
+    if (vaultWebMesh) vaultWebMesh.visible = camera.position.y < 24.0;
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt, camera, _focusTarget);
     lighting.update(dt, elapsed, camera);
@@ -382,7 +395,7 @@ async function init() {
       run: () => {
         heroine = createHeroine();
         heroine.setCollider(collider);
-        heroine.placeAt(0.0, 6.0, true); // in the open nave, in front of the organ gallery deck
+        heroine.placeAt(0.0, 12.0, true); // the intro's final eye-level spot: she stands where you stood
         solidWorldGroup.add(heroine.group);
       },
     },
@@ -444,11 +457,11 @@ async function init() {
       return;
     }
     ui?.showExhibit(id);
-    // HD-2D: the heroine walks over to the exhibit and the follow camera trails her in closer
+    // Close-up first (the oblique telephoto framing), while the heroine walks over beside it
     const pose = exhibitDioramaPose(id);
     if (pose) {
+      cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
       heroine?.walkTo(pose.stand[0], pose.stand[2]);
-      cameraRig.enterFollow({ radius: 20 });
     }
   }
 

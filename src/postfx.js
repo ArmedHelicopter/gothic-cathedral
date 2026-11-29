@@ -92,6 +92,7 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomTint: { value: new THREE.Vector3(1.0, 0.99, 0.96) },
       uVignetteTint: { value: new THREE.Vector3(0.015, 0.035, 0.11) },
       uTiltShift: { value: 1.0 },
+      uMotionBlur: { value: 0.0 },
       uFocusBand: { value: new THREE.Vector2(0.30, 0.78) },
     },
     vertexShader: `
@@ -107,6 +108,7 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uniform vec3 uBloomTint;
       uniform vec3 uVignetteTint;
       uniform float uTiltShift;
+      uniform float uMotionBlur;
       uniform vec2 uFocusBand;
       varying vec2 vUv;
       vec3 safeHDR(vec3 c) {
@@ -118,6 +120,18 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       }
       void main() {
         vec3 sharp = safeHDR(texture2D(tScene, vUv).rgb);
+        // Radial dive motion blur (original first-person intro)
+        if (uMotionBlur > 0.005) {
+          vec2 off = vUv - vec2(0.5);
+          float r2 = dot(off, off);
+          vec3 radSum = sharp;
+          for (int i = 1; i <= 5; i++) {
+            float k = float(i) * 0.2;
+            vec2 su = clamp(vUv - off * (k * r2 * uMotionBlur * 0.22), 0.002, 0.998);
+            radSum += safeHDR(texture2D(tScene, su).rgb);
+          }
+          sharp = mix(sharp, radSum / 6.0, clamp(uMotionBlur * (0.25 + r2 * 1.4), 0.0, 0.82));
+        }
         vec3 blurCol = safeHDR(texture2D(tBlur, vUv).rgb);
 
         // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
@@ -149,6 +163,10 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
 
   function setBloomBoost(strength = 0) {
     compositeMat.uniforms.uBloomBoost.value = THREE.MathUtils.clamp(strength, 0, 0.35);
+  }
+
+  function setMotionBlur(strength = 0) {
+    compositeMat.uniforms.uMotionBlur.value = THREE.MathUtils.clamp(strength, 0, 1);
   }
 
   function setTiltShift(strength = 1) {
@@ -217,6 +235,7 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
     render,
     setBloomBoost,
     setTiltShift,
+    setMotionBlur,
     setSize,
     getSceneStats: () => lastStats,
     dispose,
