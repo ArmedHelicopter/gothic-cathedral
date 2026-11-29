@@ -10895,8 +10895,21 @@ function createCathedralTextures(renderer) {
   const registry = [];
   const cache = /* @__PURE__ */ new Map();
   const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
-  function register(label, canvas, { srgb = true, repeat = [1, 1], mip = true, wrap = true, pixel = true } = {}) {
+  function pixelateCanvas(canvas, factor) {
+    const w2 = Math.max(1, Math.round(canvas.width / factor));
+    const h = Math.max(1, Math.round(canvas.height / factor));
+    const small = makeCanvas(w2, h);
+    const sctx = small.getContext("2d");
+    sctx.imageSmoothingEnabled = true;
+    sctx.drawImage(canvas, 0, 0, w2, h);
+    return small;
+  }
+  function register(label, canvas, { srgb = true, repeat = [1, 1], mip = true, wrap = true, pixel = true, pixelate = 1 } = {}) {
     if (cache.has(label)) return cache.get(label);
+    if (pixelate > 1) {
+      canvas = pixelateCanvas(canvas, pixelate);
+      pixel = true;
+    }
     const tex = new Vh(canvas);
     tex.wrapS = wrap ? pt : mt;
     tex.wrapT = wrap ? pt : mt;
@@ -10917,83 +10930,69 @@ function createCathedralTextures(renderer) {
     cache.set(label, tex);
     return tex;
   }
+  function hexRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
+  function shade([r, g2, b], d2) {
+    const c2 = (v) => Math.max(0, Math.min(255, Math.round(v + d2)));
+    return `rgb(${c2(r)},${c2(g2)},${c2(b)})`;
+  }
+  function pixelAshlar(ctx, S2, { base, joint, rowH, blockW, jitter = 10, dither = 0.26, hi: hi2 = 34, lo: lo2 = -30, seed = 1 }) {
+    const rand = mulberry32(seed);
+    const rgb = hexRgb(base);
+    px(ctx, 0, 0, S2, S2, joint);
+    for (let y0 = 0, row = 0; y0 < S2; y0 += rowH, row += 1) {
+      const off = row % 2 ? blockW / 2 : 0;
+      for (let x0 = -blockW + off; x0 < S2; x0 += blockW) {
+        const d2 = Math.floor((rand() - 0.5) * jitter);
+        const fill = [rgb[0] + d2, rgb[1] + d2, rgb[2] + d2];
+        px(ctx, x0 + 1, y0 + 1, blockW - 1, rowH - 1, shade(fill, 0));
+        for (let y2 = y0 + 2; y2 < y0 + rowH - 1; y2++) {
+          for (let x = x0 + 2; x < x0 + blockW - 1; x++) {
+            if (rand() < dither) px(ctx, x, y2, 1, 1, shade(fill, (rand() < 0.5 ? -1 : 1) * (4 + rand() * 6)));
+          }
+        }
+        px(ctx, x0 + 1, y0 + 1, blockW - 1, 1, shade(fill, hi2));
+        px(ctx, x0 + 1, y0 + 1, 1, rowH - 1, shade(fill, hi2 * 0.6));
+        px(ctx, x0 + 1, y0 + rowH - 1, blockW - 1, 1, shade(fill, lo2));
+      }
+    }
+  }
   function carraraMarble(label = "carrara-marble", repeat = [1, 1], seed = 101) {
-    const S2 = 512;
+    const S2 = 32;
     const c2 = makeCanvas(S2, S2);
     const ctx = c2.getContext("2d");
-    const rand = mulberry32(seed);
-    ctx.fillStyle = "#edf1f8";
-    ctx.fillRect(0, 0, S2, S2);
-    for (let k2 = 0; k2 < 28; k2++) {
-      ctx.strokeStyle = k2 % 3 === 0 ? "rgba(98, 120, 164, 0.16)" : k2 % 3 === 1 ? "rgba(138, 156, 194, 0.12)" : "rgba(255, 255, 255, 0.50)";
-      ctx.lineWidth = 1.4 + rand() * 4;
-      ctx.beginPath();
-      const y0 = rand() * S2;
-      ctx.moveTo(0, y0);
-      ctx.bezierCurveTo(S2 * 0.32, y0 + (rand() - 0.5) * 96, S2 * 0.68, y0 + (rand() - 0.5) * 96, S2, y0 + (rand() - 0.5) * 28);
-      ctx.stroke();
-    }
-    for (let k2 = 0; k2 < 18; k2++) {
-      ctx.strokeStyle = "rgba(72, 92, 134, 0.14)";
-      ctx.lineWidth = 0.8 + rand() * 1.1;
-      ctx.beginPath();
-      let x = rand() * S2;
-      let y2 = rand() * S2;
-      ctx.moveTo(x, y2);
-      for (let s = 0; s < 5; s++) {
-        x += (rand() - 0.2) * 58;
-        y2 += (rand() - 0.5) * 44;
-        ctx.lineTo(x, y2);
-      }
-      ctx.stroke();
-    }
-    for (let i = 0; i < 6500; i++) {
-      px(ctx, rand() * S2, rand() * S2, 1.5, 1.5, rand() > 0.45 ? "rgba(210,220,240,0.28)" : "rgba(255,255,255,0.42)");
-    }
-    ctx.strokeStyle = "rgba(116, 136, 176, 0.26)";
-    ctx.lineWidth = 1.5;
-    for (let y2 = 0; y2 < S2; y2 += 128) {
-      ctx.beginPath();
-      ctx.moveTo(0, y2);
-      ctx.lineTo(S2, y2);
-      ctx.stroke();
-      const off = y2 / 128 % 2 * 128;
-      for (let x = off; x < S2; x += 256) {
-        ctx.beginPath();
-        ctx.moveTo(x, y2);
-        ctx.lineTo(x, y2 + 128);
-        ctx.stroke();
+    pixelAshlar(ctx, S2, { base: "#e9ecf2", joint: "#aab3c6", rowH: 8, blockW: 16, jitter: 8, dither: 0.22, hi: 14, lo: -22, seed });
+    const rand = mulberry32(seed + 7);
+    for (let v = 0; v < 3; v++) {
+      let x = Math.floor(rand() * S2);
+      let y2 = Math.floor(rand() * S2);
+      for (let k2 = 0; k2 < 6; k2++) {
+        if (y2 % 8 !== 0) px(ctx, x, y2, 1, 1, "rgba(120,138,176,0.45)");
+        x = (x + 1) % S2;
+        y2 = (y2 + (rand() < 0.5 ? 0 : 1)) % S2;
       }
     }
-    return register(label, c2, { repeat, pixel: false, mip: true });
+    return register(label, c2, { repeat, pixel: true, mip: true });
   }
   function carraraBump(label = "carrara-bump", repeat = [1, 1], seed = 109) {
-    const S2 = 256;
+    const S2 = 32;
     const c2 = makeCanvas(S2, S2);
     const ctx = c2.getContext("2d");
     const rand = mulberry32(seed);
-    ctx.fillStyle = "rgb(142,142,142)";
-    ctx.fillRect(0, 0, S2, S2);
-    for (let i = 0; i < 4e3; i++) {
-      const g2 = Math.floor(126 + rand() * 28);
-      px(ctx, rand() * S2, rand() * S2, 1.5, 1.5, `rgb(${g2},${g2},${g2})`);
-    }
-    ctx.strokeStyle = "rgb(76,76,76)";
-    ctx.lineWidth = 2;
-    for (let y2 = 0; y2 < S2; y2 += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y2);
-      ctx.lineTo(S2, y2);
-      ctx.stroke();
-      const off = y2 / 64 % 2 * 64;
-      for (let x = off; x < S2; x += 128) {
-        ctx.beginPath();
-        ctx.moveTo(x, y2);
-        ctx.lineTo(x, y2 + 64);
-        ctx.stroke();
+    px(ctx, 0, 0, S2, S2, "rgb(142,142,142)");
+    for (let y2 = 0; y2 < S2; y2++) {
+      for (let x = 0; x < S2; x++) {
+        const off = Math.floor(y2 / 8) % 2 ? 8 : 0;
+        if (y2 % 8 === 0 || (x + off) % 16 === 0) px(ctx, x, y2, 1, 1, "rgb(76,76,76)");
+        else if (rand() < 0.2) {
+          const g2 = 130 + Math.floor(rand() * 24);
+          px(ctx, x, y2, 1, 1, `rgb(${g2},${g2},${g2})`);
+        }
       }
     }
-    return register(label, c2, { srgb: false, repeat, pixel: false, mip: true });
+    return register(label, c2, { srgb: false, repeat, pixel: true, mip: true });
   }
   function obsidianStone(label = "obsidian-stone", repeat = [1, 1], seed = 202) {
     const S2 = 64;
@@ -11016,36 +11015,11 @@ function createCathedralTextures(renderer) {
     return register(label, c2, { repeat, pixel: true, mip: true });
   }
   function navyAshlar(label = "navy-ashlar", repeat = [1, 1], seed = 303) {
-    const S2 = 256;
+    const S2 = 32;
     const c2 = makeCanvas(S2, S2);
     const ctx = c2.getContext("2d");
-    const rand = mulberry32(seed);
-    px(ctx, 0, 0, S2, S2, "#182f62");
-    const rows = 4;
-    const rh2 = S2 / rows;
-    const cw = 128;
-    for (let r = 0; r < rows; r++) {
-      const off = r % 2 * 64;
-      for (let sx = -cw; sx < S2; sx += cw) {
-        const x = sx + off;
-        const y2 = r * rh2;
-        const d2 = Math.floor((rand() - 0.5) * 14);
-        const rr2 = Math.max(20, Math.min(62, 32 + d2));
-        const gg = Math.max(46, Math.min(104, 66 + d2));
-        const bb = Math.max(96, Math.min(176, 134 + d2));
-        ctx.fillStyle = `rgb(${rr2},${gg},${bb})`;
-        ctx.fillRect(x + 2, y2 + 2, cw - 4, rh2 - 4);
-        ctx.fillStyle = "rgba(186, 218, 255, 0.16)";
-        ctx.fillRect(x + 2, y2 + 2, cw - 4, 2);
-        ctx.fillRect(x + 2, y2 + 2, 2, rh2 - 4);
-        ctx.fillStyle = "rgba(6, 12, 30, 0.36)";
-        ctx.fillRect(x + 2, y2 + rh2 - 3, cw - 4, 3);
-      }
-    }
-    for (let i = 0; i < 4200; i++) {
-      px(ctx, rand() * S2, rand() * S2, 1.5, 1.5, rand() > 0.5 ? "rgba(190,218,255,0.08)" : "rgba(6,12,30,0.12)");
-    }
-    return register(label, c2, { repeat, pixel: false, mip: true });
+    pixelAshlar(ctx, S2, { base: "#21427f", joint: "#0f1d40", rowH: 8, blockW: 16, jitter: 12, dither: 0.3, hi: 40, lo: -26, seed });
+    return register(label, c2, { repeat, pixel: true, mip: true });
   }
   function ceruleanCarpetTex(label = "cerulean-carpet") {
     const W2 = 256;
@@ -11103,72 +11077,52 @@ function createCathedralTextures(renderer) {
       ctx.fillRect(sx, 0, 4, H2);
     }
     return {
-      map: register(`${label}-albedo`, albedo, { repeat: [1, 8], pixel: false, mip: true }),
-      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [1, 8], pixel: false, mip: true })
+      map: register(`${label}-albedo`, albedo, { repeat: [1, 8], pixelate: 4, mip: true }),
+      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [1, 8], pixelate: 4, mip: true })
     };
   }
   function naveInlayFloor(label = "nave-inlay-floor", repeat = [3.833, 7.667]) {
-    const S2 = 512;
-    const cells = 8;
-    const cell = S2 / cells;
+    const S2 = 64;
+    const cell = 8;
     const c2 = makeCanvas(S2, S2);
     const ctx = c2.getContext("2d");
     const rand = mulberry32(404);
-    for (let y2 = 0; y2 < cells; y2 += 1) {
-      for (let x = 0; x < cells; x += 1) {
-        const white = (x + y2) % 2 === 0;
-        ctx.fillStyle = white ? "#ECE9E3" : "#111316";
-        ctx.fillRect(x * cell, y2 * cell, cell, cell);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x * cell, y2 * cell, cell, cell);
-        ctx.clip();
-        for (let v = 0; v < 3; v += 1) {
-          const sx = x * cell + rand() * cell;
-          const sy = y2 * cell + rand() * cell;
-          ctx.strokeStyle = white ? "rgba(93,99,105,0.15)" : "rgba(220,224,224,0.12)";
-          ctx.lineWidth = 0.7 + rand() * 0.9;
-          ctx.beginPath();
-          ctx.moveTo(sx - cell * 0.45, sy);
-          ctx.bezierCurveTo(sx - cell * 0.1, sy - 14, sx + cell * 0.15, sy + 14, sx + cell * 0.55, sy - 5);
-          ctx.stroke();
+    const LIGHT = hexRgb("#ece6da");
+    const DARK = hexRgb("#1a2033");
+    for (let cy = 0; cy < S2 / cell; cy++) {
+      for (let cx = 0; cx < S2 / cell; cx++) {
+        const white = (cx + cy) % 2 === 0;
+        const base = white ? LIGHT : DARK;
+        const x0 = cx * cell;
+        const y0 = cy * cell;
+        px(ctx, x0, y0, cell, cell, shade(base, 0));
+        for (let k2 = 0; k2 < 4; k2++) {
+          px(
+            ctx,
+            x0 + 1 + Math.floor(rand() * (cell - 2)),
+            y0 + 1 + Math.floor(rand() * (cell - 2)),
+            1,
+            1,
+            shade(base, white ? -14 : 16)
+          );
         }
-        ctx.restore();
-        ctx.strokeStyle = white ? "rgba(85,82,75,0.20)" : "rgba(225,220,205,0.13)";
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(x * cell, y2 * cell, cell, cell);
+        px(ctx, x0, y0, cell, 1, shade(base, white ? 12 : 26));
+        px(ctx, x0, y0, 1, cell, shade(base, white ? 8 : 18));
+        px(ctx, x0, y0 + cell - 1, cell, 1, shade(base, white ? -26 : -10));
+        px(ctx, x0 + cell - 1, y0, 1, cell, shade(base, white ? -20 : -8));
       }
     }
-    const texture = register(label, c2, { repeat, pixel: false, mip: true });
+    const texture = register(label, c2, { repeat, pixel: true, mip: true });
     texture.center.set(0.5, 0.5);
     texture.rotation = Math.PI * 0.25;
     return texture;
   }
   function aisleSlabFloor(label = "aisle-slab-floor", repeat = [2, 18]) {
-    const S2 = 512;
+    const S2 = 64;
     const c2 = makeCanvas(S2, S2);
     const ctx = c2.getContext("2d");
-    const rand = mulberry32(707);
-    ctx.fillStyle = "#c9c3b7";
-    ctx.fillRect(0, 0, S2, S2);
-    const rowH = 64;
-    const slabW = 128;
-    for (let row = 0; row < S2 / rowH; row += 1) {
-      const offset = row % 2 ? -slabW * 0.5 : 0;
-      for (let x = offset; x < S2; x += slabW) {
-        const shade = 232 + Math.floor(rand() * 10);
-        ctx.fillStyle = `rgb(${shade},${shade - 3},${shade - 10})`;
-        ctx.fillRect(x + 1.5, row * rowH + 1.5, slabW - 3, rowH - 3);
-        ctx.strokeStyle = "rgba(110,108,102,0.13)";
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        const y2 = row * rowH + rand() * rowH;
-        ctx.moveTo(x + 8, y2);
-        ctx.bezierCurveTo(x + 38, y2 - 8, x + 78, y2 + 9, x + slabW - 8, y2 - 2);
-        ctx.stroke();
-      }
-    }
-    return register(label, c2, { repeat, pixel: false, mip: true });
+    pixelAshlar(ctx, S2, { base: "#e6e1d6", joint: "#a39d91", rowH: 8, blockW: 16, jitter: 10, dither: 0.2, hi: 14, lo: -24, seed: 707 });
+    return register(label, c2, { repeat, pixel: true, mip: true });
   }
   function wellMedallionTex(label = "well-medallion") {
     const S2 = 512;
@@ -11219,7 +11173,7 @@ function createCathedralTextures(renderer) {
     ctx.beginPath();
     ctx.arc(cx, cy, 12, 0, Math.PI * 2);
     ctx.fill();
-    return register(label, c2, { wrap: false, pixel: false, mip: true });
+    return register(label, c2, { wrap: false, pixelate: 4, mip: true });
   }
   function linenCloth(label = "linen-cloth") {
     const S2 = 96;
@@ -11245,8 +11199,8 @@ function createCathedralTextures(renderer) {
       }
     }
     return {
-      map: register(`${label}-albedo`, albedo, { repeat: [10, 12], pixel: false, mip: true }),
-      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [10, 12], pixel: false, mip: true })
+      map: register(`${label}-albedo`, albedo, { repeat: [10, 12], pixelate: 2, mip: true }),
+      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [10, 12], pixelate: 2, mip: true })
     };
   }
   function unfinishedCanvasTex(label = "unfinished-canvas") {
@@ -11477,8 +11431,8 @@ function createCathedralTextures(renderer) {
       ctx.strokeRect(5, 5, W2 - 10, H2 - 10);
     }
     return {
-      map: register(`${label}-albedo`, albedo, { wrap: false, pixel: false, mip: true }),
-      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixel: false, mip: true })
+      map: register(`${label}-albedo`, albedo, { wrap: false, pixelate: 4, mip: true }),
+      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixelate: 4, mip: true })
     };
   }
   function lancetGoboTex(label = "lancet-gobo") {
@@ -11543,8 +11497,8 @@ function createCathedralTextures(renderer) {
       ctx.fill();
     }
     return {
-      map: register(`${label}-albedo`, albedo, { wrap: false, pixel: false, mip: true }),
-      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixel: false, mip: true })
+      map: register(`${label}-albedo`, albedo, { wrap: false, pixelate: 4, mip: true }),
+      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixelate: 4, mip: true })
     };
   }
   function bokehDot(label = "bokeh-dot") {
@@ -11937,9 +11891,9 @@ function createCathedralMaterials(textures) {
   mats.marbleBlackMat = standard("#111316", 0.25, 0.02, 1);
   mats.marbleWhiteMat = standard("#ECE9E3", 0.25, 0.01, 0.9);
   mats.floorTrimMat = standard("#0E1B3D", 0.38, 0.08, 0.65);
-  mats.naveInlayMat = standard("#ECE9E3", 0.25, 0.01, 0.9);
-  mats.aisleFloorMat = standard("#E9E1D0", 0.34, 0.01, 0.75);
-  mats.wellMedallionMat = standard("#E9E1D0", 0.34, 0.02, 0.8);
+  mats.naveInlayMat = standard("#ECE9E3", 0.74, 0, 0.9);
+  mats.aisleFloorMat = standard("#E9E1D0", 0.8, 0, 0.75);
+  mats.wellMedallionMat = standard("#E9E1D0", 0.7, 0, 0.8);
   mats.carpetMat = standard("#0E1B3D", 0.92, 0, 0.3);
   mats.shroudMat = standard("#f7f6f2", 0.9, 0, 0.34);
   mats.shroudMat.side = p;
@@ -12878,7 +12832,8 @@ function createFoundationComponent(mats) {
     uniforms: {
       tRefl: { value: reflRT.texture },
       uTexMatrix: { value: texMatrix },
-      uReflStrength: { value: 0.08 },
+      uReflStrength: { value: 0.03 },
+      // faint: smooth reflections fight the pixel-art floor
       uTint: { value: new Kr("#0B1430") },
       uCamPos: { value: new Ci() }
     },

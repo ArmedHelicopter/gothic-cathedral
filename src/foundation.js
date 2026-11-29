@@ -91,7 +91,7 @@ export function createFoundationComponent(mats) {
     uniforms: {
       tRefl: { value: reflRT.texture },
       uTexMatrix: { value: texMatrix },
-      uReflStrength: { value: 0.08 },
+      uReflStrength: { value: 0.03 }, // faint: smooth reflections fight the pixel-art floor
       uTint: { value: new THREE.Color('#0B1430') },
       uCamPos: { value: new THREE.Vector3() },
     },

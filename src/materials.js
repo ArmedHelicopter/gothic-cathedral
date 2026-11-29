@@ -70,9 +70,10 @@ export function createCathedralMaterials(textures) {
   mats.marbleBlackMat = standard('#111316', 0.25, 0.02, 1.0);
   mats.marbleWhiteMat = standard('#ECE9E3', 0.25, 0.01, 0.9);
   mats.floorTrimMat = standard('#0E1B3D', 0.38, 0.08, 0.65);
-  mats.naveInlayMat = standard('#ECE9E3', 0.25, 0.01, 0.9);
-  mats.aisleFloorMat = standard('#E9E1D0', 0.34, 0.01, 0.75);
-  mats.wellMedallionMat = standard('#E9E1D0', 0.34, 0.02, 0.8);
+  // Matte pixel-art floors (homepage paving look) instead of polished marble
+  mats.naveInlayMat = standard('#ECE9E3', 0.74, 0.0, 0.9);
+  mats.aisleFloorMat = standard('#E9E1D0', 0.8, 0.0, 0.75);
+  mats.wellMedallionMat = standard('#E9E1D0', 0.7, 0.0, 0.8);
   mats.carpetMat = standard('#0E1B3D', 0.92, 0, 0.3);
   mats.shroudMat = standard('#f7f6f2', 0.90, 0, 0.34);
   mats.shroudMat.side = THREE.DoubleSide;

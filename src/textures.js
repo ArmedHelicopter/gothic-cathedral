@@ -36,8 +36,24 @@ export function createCathedralTextures(renderer) {
   const cache = new Map();
   const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
 
-  function register(label, canvas, { srgb = true, repeat = [1, 1], mip = true, wrap = true, pixel = true } = {}) {
+  // Homepage pixel-art look: detailed canvases can be downsampled by `pixelate` and shown
+  // with NearestFilter so they read as chunky pixel art instead of smooth paint.
+  function pixelateCanvas(canvas, factor) {
+    const w = Math.max(1, Math.round(canvas.width / factor));
+    const h = Math.max(1, Math.round(canvas.height / factor));
+    const small = makeCanvas(w, h);
+    const sctx = small.getContext('2d');
+    sctx.imageSmoothingEnabled = true;
+    sctx.drawImage(canvas, 0, 0, w, h);
+    return small;
+  }
+
+  function register(label, canvas, { srgb = true, repeat = [1, 1], mip = true, wrap = true, pixel = true, pixelate = 1 } = {}) {
     if (cache.has(label)) return cache.get(label);
+    if (pixelate > 1) {
+      canvas = pixelateCanvas(canvas, pixelate);
+      pixel = true;
+    }
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     tex.wrapT = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -59,94 +75,75 @@ export function createCathedralTextures(renderer) {
     return tex;
   }
 
-  /** Smooth 512x512 honed Carrara marble with layered mineral veining, subtle crystalline grain & micro ashlar joints. */
-  function carraraMarble(label = 'carrara-marble', repeat = [1, 1], seed = 101) {
-    const S = 512;
-    const c = makeCanvas(S, S);
-    const ctx = c.getContext('2d');
+  // ---- pixel-art helpers (same method as the homepage's textures.js) ----
+  function hexRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function shade([r, g, b], d) {
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v + d)));
+    return `rgb(${c(r)},${c(g)},${c(b)})`;
+  }
+  /** Running-bond pixel ashlar: courses of rowH px, blocks of blockW px, lit top-left bevel,
+   *  shaded bottom edge, 3-tone dither inside each block. */
+  function pixelAshlar(ctx, S, { base, joint, rowH, blockW, jitter = 10, dither = 0.26, hi = 34, lo = -30, seed = 1 }) {
     const rand = mulberry32(seed);
-    ctx.fillStyle = '#edf1f8';
-    ctx.fillRect(0, 0, S, S);
-
-    // Soft cloudy mineral strata
-    for (let k = 0; k < 28; k++) {
-      ctx.strokeStyle = k % 3 === 0 ? 'rgba(98, 120, 164, 0.16)' : k % 3 === 1 ? 'rgba(138, 156, 194, 0.12)' : 'rgba(255, 255, 255, 0.50)';
-      ctx.lineWidth = 1.4 + rand() * 4.0;
-      ctx.beginPath();
-      const y0 = rand() * S;
-      ctx.moveTo(0, y0);
-      ctx.bezierCurveTo(S * 0.32, y0 + (rand() - 0.5) * 96, S * 0.68, y0 + (rand() - 0.5) * 96, S, y0 + (rand() - 0.5) * 28);
-      ctx.stroke();
-    }
-
-    // Fine feathery secondary veins
-    for (let k = 0; k < 18; k++) {
-      ctx.strokeStyle = 'rgba(72, 92, 134, 0.14)';
-      ctx.lineWidth = 0.8 + rand() * 1.1;
-      ctx.beginPath();
-      let x = rand() * S;
-      let y = rand() * S;
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 5; s++) {
-        x += (rand() - 0.2) * 58;
-        y += (rand() - 0.5) * 44;
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-
-    for (let i = 0; i < 6500; i++) {
-      px(ctx, rand() * S, rand() * S, 1.5, 1.5, rand() > 0.45 ? 'rgba(210,220,240,0.28)' : 'rgba(255,255,255,0.42)');
-    }
-
-    // Crisp hairline ashlar stone masonry seams
-    ctx.strokeStyle = 'rgba(116, 136, 176, 0.26)';
-    ctx.lineWidth = 1.5;
-    for (let y = 0; y < S; y += 128) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(S, y);
-      ctx.stroke();
-      const off = ((y / 128) % 2) * 128;
-      for (let x = off; x < S; x += 256) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + 128);
-        ctx.stroke();
+    const rgb = hexRgb(base);
+    px(ctx, 0, 0, S, S, joint);
+    for (let y0 = 0, row = 0; y0 < S; y0 += rowH, row += 1) {
+      const off = row % 2 ? blockW / 2 : 0;
+      for (let x0 = -blockW + off; x0 < S; x0 += blockW) {
+        const d = Math.floor((rand() - 0.5) * jitter);
+        const fill = [rgb[0] + d, rgb[1] + d, rgb[2] + d];
+        px(ctx, x0 + 1, y0 + 1, blockW - 1, rowH - 1, shade(fill, 0));
+        for (let y = y0 + 2; y < y0 + rowH - 1; y++) {
+          for (let x = x0 + 2; x < x0 + blockW - 1; x++) {
+            if (rand() < dither) px(ctx, x, y, 1, 1, shade(fill, (rand() < 0.5 ? -1 : 1) * (4 + rand() * 6)));
+          }
+        }
+        px(ctx, x0 + 1, y0 + 1, blockW - 1, 1, shade(fill, hi));
+        px(ctx, x0 + 1, y0 + 1, 1, rowH - 1, shade(fill, hi * 0.6));
+        px(ctx, x0 + 1, y0 + rowH - 1, blockW - 1, 1, shade(fill, lo));
       }
     }
-
-    return register(label, c, { repeat, pixel: false, mip: true });
   }
 
-  /** Matching 256x256 stone relief bump map for marble veins & ashlar chamfer joints. */
+  /** Crisp 32x32 pixel-art ivory ashlar (4 courses x 2 blocks per tile, same layout as before)
+   *  with dithered mineral flecks, lit top-left bevel and a few pixel veins. */
+  function carraraMarble(label = 'carrara-marble', repeat = [1, 1], seed = 101) {
+    const S = 32;
+    const c = makeCanvas(S, S);
+    const ctx = c.getContext('2d');
+    pixelAshlar(ctx, S, { base: '#e9ecf2', joint: '#aab3c6', rowH: 8, blockW: 16, jitter: 8, dither: 0.22, hi: 14, lo: -22, seed });
+    const rand = mulberry32(seed + 7);
+    // short stepped pixel veins
+    for (let v = 0; v < 3; v++) {
+      let x = Math.floor(rand() * S);
+      let y = Math.floor(rand() * S);
+      for (let k = 0; k < 6; k++) {
+        if (y % 8 !== 0) px(ctx, x, y, 1, 1, 'rgba(120,138,176,0.45)');
+        x = (x + 1) % S;
+        y = (y + (rand() < 0.5 ? 0 : 1)) % S;
+      }
+    }
+    return register(label, c, { repeat, pixel: true, mip: true });
+  }
+
+  /** Matching 32x32 pixel bump: recessed joints, raised bevel rows. */
   function carraraBump(label = 'carrara-bump', repeat = [1, 1], seed = 109) {
-    const S = 256;
+    const S = 32;
     const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     const rand = mulberry32(seed);
-    ctx.fillStyle = 'rgb(142,142,142)';
-    ctx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 4000; i++) {
-      const g = Math.floor(126 + rand() * 28);
-      px(ctx, rand() * S, rand() * S, 1.5, 1.5, `rgb(${g},${g},${g})`);
-    }
-    ctx.strokeStyle = 'rgb(76,76,76)';
-    ctx.lineWidth = 2;
-    for (let y = 0; y < S; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(S, y);
-      ctx.stroke();
-      const off = ((y / 64) % 2) * 64;
-      for (let x = off; x < S; x += 128) {
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + 64);
-        ctx.stroke();
+    px(ctx, 0, 0, S, S, 'rgb(142,142,142)');
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const off = Math.floor(y / 8) % 2 ? 8 : 0;
+        if (y % 8 === 0 || (x + off) % 16 === 0) px(ctx, x, y, 1, 1, 'rgb(76,76,76)');
+        else if (rand() < 0.2) { const g = 130 + Math.floor(rand() * 24); px(ctx, x, y, 1, 1, `rgb(${g},${g},${g})`); }
       }
     }
-    return register(label, c, { srgb: false, repeat, pixel: false, mip: true });
+    return register(label, c, { srgb: false, repeat, pixel: true, mip: true });
   }
 
   /** Crisp 64x64 honed obsidian-slate with clear block seams & silver-navy rim highlights. */
@@ -171,38 +168,13 @@ export function createCathedralTextures(renderer) {
     return register(label, c, { repeat, pixel: true, mip: true });
   }
 
-  /** Sculpted 256x256 deep Prussian-navy Gothic ashlar stone with crisp mortar relief & subtle specular mineral flecks. */
+  /** Crisp 32x32 pixel-art Prussian-navy ashlar (4 courses x 2 blocks, same layout as before). */
   function navyAshlar(label = 'navy-ashlar', repeat = [1, 1], seed = 303) {
-    const S = 256;
+    const S = 32;
     const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    const rand = mulberry32(seed);
-    px(ctx, 0, 0, S, S, '#182f62');
-    const rows = 4;
-    const rh = S / rows;
-    const cw = 128;
-    for (let r = 0; r < rows; r++) {
-      const off = (r % 2) * 64;
-      for (let sx = -cw; sx < S; sx += cw) {
-        const x = sx + off;
-        const y = r * rh;
-        const d = Math.floor((rand() - 0.5) * 14);
-        const rr = Math.max(20, Math.min(62, 32 + d));
-        const gg = Math.max(46, Math.min(104, 66 + d));
-        const bb = Math.max(96, Math.min(176, 134 + d));
-        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
-        ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4);
-        ctx.fillStyle = 'rgba(186, 218, 255, 0.16)';
-        ctx.fillRect(x + 2, y + 2, cw - 4, 2);
-        ctx.fillRect(x + 2, y + 2, 2, rh - 4);
-        ctx.fillStyle = 'rgba(6, 12, 30, 0.36)';
-        ctx.fillRect(x + 2, y + rh - 3, cw - 4, 3);
-      }
-    }
-    for (let i = 0; i < 4200; i++) {
-      px(ctx, rand() * S, rand() * S, 1.5, 1.5, rand() > 0.5 ? 'rgba(190,218,255,0.08)' : 'rgba(6,12,30,0.12)');
-    }
-    return register(label, c, { repeat, pixel: false, mip: true });
+    pixelAshlar(ctx, S, { base: '#21427f', joint: '#0f1d40', rowH: 8, blockW: 16, jitter: 12, dither: 0.3, hi: 40, lo: -26, seed });
+    return register(label, c, { repeat, pixel: true, mip: true });
   }
 
   /** Ceremonial Royal-Navy & Alabaster woven sanctuary carpet runner with delicate Gothic borders. */
@@ -272,74 +244,51 @@ export function createCathedralTextures(renderer) {
     }
 
     return {
-      map: register(`${label}-albedo`, albedo, { repeat: [1, 8], pixel: false, mip: true }),
-      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [1, 8], pixel: false, mip: true }),
+      map: register(`${label}-albedo`, albedo, { repeat: [1, 8], pixelate: 4, mip: true }),
+      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [1, 8], pixelate: 4, mip: true }),
     };
   }
 
+  /** Crisp 64x64 pixel-art checkerboard (8x8 cells of 8 px, same scale as before): each tile has
+   *  a lit top-left bevel, shaded bottom-right edge and a few dither flecks. Rotated 45deg. */
   function naveInlayFloor(label = 'nave-inlay-floor', repeat = [3.833, 7.667]) {
-    const S = 512;
-    const cells = 8;
-    const cell = S / cells;
+    const S = 64;
+    const cell = 8;
     const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
     const rand = mulberry32(404);
-    for (let y = 0; y < cells; y += 1) {
-      for (let x = 0; x < cells; x += 1) {
-        const white = (x + y) % 2 === 0;
-        ctx.fillStyle = white ? '#ECE9E3' : '#111316';
-        ctx.fillRect(x * cell, y * cell, cell, cell);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x * cell, y * cell, cell, cell);
-        ctx.clip();
-        for (let v = 0; v < 3; v += 1) {
-          const sx = x * cell + rand() * cell;
-          const sy = y * cell + rand() * cell;
-          ctx.strokeStyle = white ? 'rgba(93,99,105,0.15)' : 'rgba(220,224,224,0.12)';
-          ctx.lineWidth = 0.7 + rand() * 0.9;
-          ctx.beginPath();
-          ctx.moveTo(sx - cell * 0.45, sy);
-          ctx.bezierCurveTo(sx - cell * 0.1, sy - 14, sx + cell * 0.15, sy + 14, sx + cell * 0.55, sy - 5);
-          ctx.stroke();
+    const LIGHT = hexRgb('#ece6da');
+    const DARK = hexRgb('#1a2033');
+    for (let cy = 0; cy < S / cell; cy++) {
+      for (let cx = 0; cx < S / cell; cx++) {
+        const white = (cx + cy) % 2 === 0;
+        const base = white ? LIGHT : DARK;
+        const x0 = cx * cell;
+        const y0 = cy * cell;
+        px(ctx, x0, y0, cell, cell, shade(base, 0));
+        for (let k = 0; k < 4; k++) {
+          px(ctx, x0 + 1 + Math.floor(rand() * (cell - 2)), y0 + 1 + Math.floor(rand() * (cell - 2)), 1, 1,
+            shade(base, white ? -14 : 16));
         }
-        ctx.restore();
-        ctx.strokeStyle = white ? 'rgba(85,82,75,0.20)' : 'rgba(225,220,205,0.13)';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(x * cell, y * cell, cell, cell);
+        px(ctx, x0, y0, cell, 1, shade(base, white ? 12 : 26));
+        px(ctx, x0, y0, 1, cell, shade(base, white ? 8 : 18));
+        px(ctx, x0, y0 + cell - 1, cell, 1, shade(base, white ? -26 : -10));
+        px(ctx, x0 + cell - 1, y0, 1, cell, shade(base, white ? -20 : -8));
       }
     }
-    const texture = register(label, c, { repeat, pixel: false, mip: true });
+    const texture = register(label, c, { repeat, pixel: true, mip: true });
     texture.center.set(0.5, 0.5);
     texture.rotation = Math.PI * 0.25;
     return texture;
   }
 
+  /** Crisp 64x64 pixel-art pale stone slabs (8 courses x 4 slabs, same layout as before). */
   function aisleSlabFloor(label = 'aisle-slab-floor', repeat = [2, 18]) {
-    const S = 512;
+    const S = 64;
     const c = makeCanvas(S, S);
     const ctx = c.getContext('2d');
-    const rand = mulberry32(707);
-    ctx.fillStyle = '#c9c3b7';
-    ctx.fillRect(0, 0, S, S);
-    const rowH = 64;
-    const slabW = 128;
-    for (let row = 0; row < S / rowH; row += 1) {
-      const offset = row % 2 ? -slabW * 0.5 : 0;
-      for (let x = offset; x < S; x += slabW) {
-        const shade = 232 + Math.floor(rand() * 10);
-        ctx.fillStyle = `rgb(${shade},${shade - 3},${shade - 10})`;
-        ctx.fillRect(x + 1.5, row * rowH + 1.5, slabW - 3, rowH - 3);
-        ctx.strokeStyle = 'rgba(110,108,102,0.13)';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        const y = row * rowH + rand() * rowH;
-        ctx.moveTo(x + 8, y);
-        ctx.bezierCurveTo(x + 38, y - 8, x + 78, y + 9, x + slabW - 8, y - 2);
-        ctx.stroke();
-      }
-    }
-    return register(label, c, { repeat, pixel: false, mip: true });
+    pixelAshlar(ctx, S, { base: '#e6e1d6', joint: '#a39d91', rowH: 8, blockW: 16, jitter: 10, dither: 0.2, hi: 14, lo: -24, seed: 707 });
+    return register(label, c, { repeat, pixel: true, mip: true });
   }
 
   /** 512x512 Marble Compass-Rose Medallion placed directly beneath the Spiral Staircase well. */
@@ -399,7 +348,7 @@ export function createCathedralTextures(renderer) {
     ctx.arc(cx, cy, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    return register(label, c, { wrap: false, pixel: false, mip: true });
+    return register(label, c, { wrap: false, pixelate: 4, mip: true });
   }
 
   function linenCloth(label = 'linen-cloth') {
@@ -428,8 +377,8 @@ export function createCathedralTextures(renderer) {
       }
     }
     return {
-      map: register(`${label}-albedo`, albedo, { repeat: [10, 12], pixel: false, mip: true }),
-      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [10, 12], pixel: false, mip: true }),
+      map: register(`${label}-albedo`, albedo, { repeat: [10, 12], pixelate: 2, mip: true }),
+      bumpMap: register(`${label}-bump`, bump, { srgb: false, repeat: [10, 12], pixelate: 2, mip: true }),
     };
   }
 
@@ -708,8 +657,8 @@ export function createCathedralTextures(renderer) {
     }
 
     return {
-      map: register(`${label}-albedo`, albedo, { wrap: false, pixel: false, mip: true }),
-      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixel: false, mip: true }),
+      map: register(`${label}-albedo`, albedo, { wrap: false, pixelate: 4, mip: true }),
+      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixelate: 4, mip: true }),
     };
   }
 
@@ -784,8 +733,8 @@ export function createCathedralTextures(renderer) {
       ctx.fill();
     }
     return {
-      map: register(`${label}-albedo`, albedo, { wrap: false, pixel: false, mip: true }),
-      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixel: false, mip: true }),
+      map: register(`${label}-albedo`, albedo, { wrap: false, pixelate: 4, mip: true }),
+      emissiveMap: register(`${label}-emissive`, emissive, { wrap: false, pixelate: 4, mip: true }),
     };
   }
 
