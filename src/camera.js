@@ -9,8 +9,13 @@ import { smooth01 } from './geo.js';
  * 4) 'explore'   : damped spherical drag-orbit (elevation clamp) + wheel zoom, telephoto fov 24
  */
 
-const OVERVIEW_POS = new THREE.Vector3(80.4, 140.9, 68.5);
 const OVERVIEW_TARGET = new THREE.Vector3(0.0, 6.5, 1.0);
+// Same viewing direction as before, pulled in to 0.62x distance (~105 m) so the
+// cut-open model fills ~75-80% of the frame instead of ~45%.
+const OVERVIEW_POS = new THREE.Vector3(80.4, 140.9, 68.5)
+  .sub(OVERVIEW_TARGET)
+  .multiplyScalar(0.62)
+  .add(OVERVIEW_TARGET);
 const CINEMA_FOV = 24;
 
 const PHI_MIN = 0.489; // 62deg elevation cap
@@ -27,13 +32,15 @@ const TOUR_KF = [
     stop: { id: 'entrance', index: 0, label: '01/06 · 入口与螺旋梯' },
   },
   {
-    // High oblique over the nave from the west side, south of the mezzanine deck
-    // (z < 10.8 so no deck underside crosses the frame)
-    pos: [-24.0, 16.5, 9.5], att: [-5.6, 1.4, 4.5],
+    // Above the dollhouse cut (y 27 > cut ~17) and inside the wall line, looking north
+    // down the pedestal row: no wall, window tracery or mezzanine deck crosses the view.
+    // Camera over the nave on the opposite side of the axis, so the row's own
+    // elevation (x = ±9.2) sits BEHIND the pedestals rather than between.
+    pos: [3.5, 27.0, 18.0], att: [-5.6, 1.4, 0.5],
     stop: { id: 'nave-left', index: 1, label: '02/06 · 中殿展台 · 左列' },
   },
   {
-    pos: [24.0, 16.5, 9.5], att: [5.6, 1.4, 4.5],
+    pos: [-3.5, 27.0, 18.0], att: [5.6, 1.4, 0.5],
     stop: { id: 'nave-right', index: 2, label: '03/06 · 中殿展台 · 右列' },
   },
   {

@@ -586,7 +586,10 @@ export function createGothicShellComponent(mats) {
       const clamped = THREE.MathUtils.clamp(targetOpacity, 0.06, 1.0);
       w.opacity += (clamped - w.opacity) * damp;
       w.mat.opacity = w.opacity;
-      w.mesh.visible = w.opacity > 0.06;
+      // ShaderMaterials (e.g. window sun backing) ignore .opacity; drive their uniform instead
+      if (w.mat.uniforms && w.mat.uniforms.uOpacity) w.mat.uniforms.uOpacity.value = w.opacity;
+      // Floor is 0.06, so hide just above it or the mesh never actually disappears
+      w.mesh.visible = w.opacity > 0.075;
       w.mat.depthWrite = w.opacity > 0.55;
     }
   }

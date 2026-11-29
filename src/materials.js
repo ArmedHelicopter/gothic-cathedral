@@ -198,18 +198,21 @@ export function createCathedralMaterials(textures) {
   });
   mats.windowSunBackingMat = new THREE.ShaderMaterial({
     side: THREE.FrontSide,
+    // uOpacity lets the dollhouse view-fade dissolve this backing (ShaderMaterial ignores .opacity)
+    uniforms: { uOpacity: { value: 1.0 } },
     vertexShader: `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: `
+      uniform float uOpacity;
       varying vec2 vUv;
       void main() {
         float y = clamp(vUv.y, 0.0, 1.0);
         vec3 horizon = vec3(0.10, 0.16, 0.35);
         vec3 zenith = vec3(0.025, 0.045, 0.14);
         vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.92, y));
-        gl_FragColor = vec4(sky * 1.3, 1.0);
+        gl_FragColor = vec4(sky * 1.3, clamp(uOpacity, 0.0, 1.0));
       }
     `,
   });

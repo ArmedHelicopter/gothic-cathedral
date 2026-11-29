@@ -12014,18 +12014,21 @@ function createCathedralMaterials(textures) {
   });
   mats.windowSunBackingMat = new Xs({
     side: u,
+    // uOpacity lets the dollhouse view-fade dissolve this backing (ShaderMaterial ignores .opacity)
+    uniforms: { uOpacity: { value: 1 } },
     vertexShader: `
       varying vec2 vUv;
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: `
+      uniform float uOpacity;
       varying vec2 vUv;
       void main() {
         float y = clamp(vUv.y, 0.0, 1.0);
         vec3 horizon = vec3(0.10, 0.16, 0.35);
         vec3 zenith = vec3(0.025, 0.045, 0.14);
         vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.92, y));
-        gl_FragColor = vec4(sky * 1.3, 1.0);
+        gl_FragColor = vec4(sky * 1.3, clamp(uOpacity, 0.0, 1.0));
       }
     `
   });
@@ -13520,7 +13523,8 @@ function createGothicShellComponent(mats) {
       const clamped = Zn.clamp(targetOpacity, 0.06, 1);
       w2.opacity += (clamped - w2.opacity) * damp;
       w2.mat.opacity = w2.opacity;
-      w2.mesh.visible = w2.opacity > 0.06;
+      if (w2.mat.uniforms && w2.mat.uniforms.uOpacity) w2.mat.uniforms.uOpacity.value = w2.opacity;
+      w2.mesh.visible = w2.opacity > 0.075;
       w2.mat.depthWrite = w2.opacity > 0.55;
     }
   }
@@ -15236,8 +15240,8 @@ function createInteriorCollider() {
 }
 
 // src/camera.js
-var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5);
 var OVERVIEW_TARGET = new Ci(0, 6.5, 1);
+var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5).sub(OVERVIEW_TARGET).multiplyScalar(0.62).add(OVERVIEW_TARGET);
 var CINEMA_FOV = 24;
 var PHI_MIN = 0.489;
 var PHI_MAX = 1.186;
@@ -15251,15 +15255,17 @@ var TOUR_KF = [
     stop: { id: "entrance", index: 0, label: "01/06 \xB7 \u5165\u53E3\u4E0E\u87BA\u65CB\u68AF" }
   },
   {
-    // High oblique over the nave from the west side, south of the mezzanine deck
-    // (z < 10.8 so no deck underside crosses the frame)
-    pos: [-24, 16.5, 9.5],
-    att: [-5.6, 1.4, 4.5],
+    // Above the dollhouse cut (y 27 > cut ~17) and inside the wall line, looking north
+    // down the pedestal row: no wall, window tracery or mezzanine deck crosses the view.
+    // Camera over the nave on the opposite side of the axis, so the row's own
+    // elevation (x = ±9.2) sits BEHIND the pedestals rather than between.
+    pos: [3.5, 27, 18],
+    att: [-5.6, 1.4, 0.5],
     stop: { id: "nave-left", index: 1, label: "02/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u5DE6\u5217" }
   },
   {
-    pos: [24, 16.5, 9.5],
-    att: [5.6, 1.4, 4.5],
+    pos: [-3.5, 27, 18],
+    att: [5.6, 1.4, 0.5],
     stop: { id: "nave-right", index: 2, label: "03/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u53F3\u5217" }
   },
   {

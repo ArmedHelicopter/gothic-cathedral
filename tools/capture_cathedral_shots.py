@@ -15,8 +15,8 @@ file_url = f'file:///{html_path}?intro=0'
 shots = [
     # 1) Overview of the cut-open dollhouse
     ('01_diorama_overview.png', 'overview', None, True),
-    # 2) Guided-tour stop 中殿展台 · 左列 (high oblique over the nave, west side)
-    ('02_tour_nave_stop.png', 'camera', ([-24.0, 16.5, 9.5], [-5.6, 1.4, 4.5], 24), True),
+    # 2) Guided-tour stop 中殿展台 · 左列 — must match TOUR_KF 'nave-left' in src/camera.js
+    ('02_tour_nave_stop.png', 'camera', ([3.5, 27.0, 18.0], [-5.6, 1.4, 0.5], 24), True),
     # 3) Pedestal close-up with heroine standing beside it
     ('03_pedestal_closeup.png', 'exhibit', 'magpie', False),
     # 4) Organ gallery from the high oblique overview side
