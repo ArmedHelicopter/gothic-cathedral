@@ -130,7 +130,6 @@ async function init() {
   let pedestals = null;
   let chandeliers = null;
   let organ = null;
-  let vaultWebMesh = null;
 
   function applyLoadingVisuals(p01) {
     const p = THREE.MathUtils.clamp(p01, 0, 1);
@@ -288,16 +287,28 @@ async function init() {
       heroine.getPosition(_heroinePos);
       cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
     }
-    // The organ gallery spans the whole south third (z 10.8-28.5). When the camera is
-    // above and behind it (follow view / intro rise) it would bury the heroine, so lift it out.
-    const rising = cameraRig.getStage() === 'autoplay' && cameraRig.getTourState().stopId === 'follow';
-    const southBlocks = (cameraRig.isFollowing() || rising) && camera.position.z > 10.8;
-    if (foundation) foundation.mezzGroup.visible = !southBlocks;
-    if (organ) organ.group.visible = !southBlocks;
-    if (spiralStaircase) spiralStaircase.group.visible = !southBlocks;
-    // Overview from above the roof: lift the vault webs so the interior shows (ribs stay as a lattice)
-    if (!vaultWebMesh && gothicShell) vaultWebMesh = gothicShell.group.getObjectByName('navy-stellar-vault-webs') || null;
-    if (vaultWebMesh) vaultWebMesh.visible = camera.position.y < 24.0;
+    // The camera now always stays inside. Only the spiral-stair drum (centre 0,18, r ~4.7)
+    // can stand between a trailing camera and the heroine: lift it out when the camera is in
+    // it or the sight line to her crosses it.
+    if (spiralStaircase) {
+      const trailing = cameraRig.isFollowing()
+        || (cameraRig.getStage() === 'autoplay' && cameraRig.getTourState().stopId === 'follow');
+      let blocks = false;
+      if (trailing && heroine) {
+        const ax = camera.position.x;
+        const az = camera.position.z;
+        const bx = _heroinePos.x;
+        const bz = _heroinePos.z;
+        const dx = bx - ax;
+        const dz = bz - az;
+        const len2 = dx * dx + dz * dz || 1;
+        const t = THREE.MathUtils.clamp(((0 - ax) * dx + (18 - az) * dz) / len2, 0, 1);
+        const cx = ax + dx * t;
+        const cz = az + dz * t;
+        blocks = Math.hypot(cx, cz - 18) < 5.6;
+      }
+      spiralStaircase.group.visible = !blocks;
+    }
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt, camera, _focusTarget);
     lighting.update(dt, elapsed, camera);
@@ -395,7 +406,7 @@ async function init() {
       run: () => {
         heroine = createHeroine();
         heroine.setCollider(collider);
-        heroine.placeAt(0.0, 12.0, true); // the intro's final eye-level spot: she stands where you stood
+        heroine.placeAt(0.0, cameraRig.HEROINE_START_Z, true); // open nave, just ahead of the intro's eye point
         solidWorldGroup.add(heroine.group);
       },
     },

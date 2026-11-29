@@ -15218,28 +15218,31 @@ function createInteriorCollider() {
 }
 
 // src/camera.js
-var OVERVIEW_TARGET = new Ci(0, 6.5, 1);
-var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5).sub(OVERVIEW_TARGET).multiplyScalar(0.56).add(OVERVIEW_TARGET);
-var CINEMA_FOV = 24;
-var FOLLOW_RADIUS = 32;
-var FOLLOW_PHI = 1.117;
-var FOLLOW_THETA = 0;
-var FOLLOW_PHI_MIN = 1;
-var FOLLOW_PHI_MAX = 1.24;
-var FOLLOW_THETA_SPAN = 0.6;
-var FOLLOW_R_MIN = 14;
-var FOLLOW_R_MAX = 46;
+var INTERIOR = { xMax: 8.4, zMin: -24, zMax: 27.6, yMin: 0.9, yMax: 14.8, deckZ: 10.4, deckYMax: 8.7 };
+var OVERVIEW_POS = new Ci(4.5, 12.4, 12);
+var OVERVIEW_TARGET = new Ci(0, 2, -14);
+var OVERVIEW_FOV = 50;
+var CINEMA_FOV = 42;
+var FOLLOW_RADIUS = 14;
+var FOLLOW_PHI = 1.1;
+var FOLLOW_THETA = 0.35;
+var FOLLOW_PHI_MIN = 0.98;
+var FOLLOW_PHI_MAX = 1.26;
+var FOLLOW_THETA_SPAN = 0.5;
+var FOLLOW_R_MIN = 9;
+var FOLLOW_R_MAX = 18;
 var FOLLOW_EYE_Y = 1.3;
 var FOLLOW_LEAD_Y = 0.8;
-var FOLLOW_LEAD_Z = 3;
-var HEROINE_START = new Ci(0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, 12 - FOLLOW_LEAD_Z);
+var FOLLOW_LEAD_Z = 1.5;
+var HEROINE_START_Z = 2;
+var HEROINE_START = new Ci(0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, HEROINE_START_Z - FOLLOW_LEAD_Z);
 var FOLLOW_START_POS = new Ci().setFromSpherical(
   new gm(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA)
 ).add(HEROINE_START);
-var PHI_MIN = 0.489;
-var PHI_MAX = 1.186;
-var RADIUS_MIN = 10;
-var RADIUS_MAX = 190;
+var PHI_MIN = 1;
+var PHI_MAX = 1.42;
+var RADIUS_MIN = 12;
+var RADIUS_MAX = 34;
 var TWEEN_DURATION = 1.15;
 var STAIRWELL_POS = new Ci(0, 15.8, 18);
 var SOVEREIGN_POS = new Ci(0, 1.6, 12);
@@ -15282,7 +15285,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   ]);
   const risePosCurve = new Jh([
     SOVEREIGN_POS.clone(),
-    new Ci(0, 4, 20),
+    new Ci(2.2, 4.6, 12.2),
     FOLLOW_START_POS.clone()
   ], false, "centripetal", 0.5);
   function getStopForProgress(rawT) {
@@ -15298,19 +15301,17 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   const spherical = new gm();
   const desiredSpherical = new gm();
   let followMode = true;
+  let anchorTheta = FOLLOW_THETA;
   const followTarget = HEROINE_START.clone();
   const limits = () => followMode ? { pMin: FOLLOW_PHI_MIN, pMax: FOLLOW_PHI_MAX, rMin: FOLLOW_R_MIN, rMax: FOLLOW_R_MAX } : { pMin: PHI_MIN, pMax: PHI_MAX, rMin: RADIUS_MIN, rMax: RADIUS_MAX };
   function clampDesired() {
     const L2 = limits();
     desiredSpherical.phi = Zn.clamp(desiredSpherical.phi, L2.pMin, L2.pMax);
     desiredSpherical.radius = Zn.clamp(desiredSpherical.radius, L2.rMin, L2.rMax);
-    if (followMode) {
-      desiredSpherical.theta = Zn.clamp(
-        desiredSpherical.theta,
-        FOLLOW_THETA - FOLLOW_THETA_SPAN,
-        FOLLOW_THETA + FOLLOW_THETA_SPAN
-      );
-    }
+    const anchor = followMode ? FOLLOW_THETA : anchorTheta;
+    let d2 = desiredSpherical.theta - anchor;
+    d2 = Math.atan2(Math.sin(d2), Math.cos(d2));
+    desiredSpherical.theta = anchor + Zn.clamp(d2, -FOLLOW_THETA_SPAN, FOLLOW_THETA_SPAN);
   }
   function syncSphericalFromPos(posVec, tgtVec) {
     const offset = _pos.copy(posVec).sub(tgtVec);
@@ -15332,6 +15333,13 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       camera.near = next;
       camera.updateProjectionMatrix();
     }
+  }
+  function clampInterior(p2, trailing) {
+    p2.x = Zn.clamp(p2.x, -INTERIOR.xMax, INTERIOR.xMax);
+    p2.z = Zn.clamp(p2.z, INTERIOR.zMin, INTERIOR.zMax);
+    const yMax = trailing && p2.z > INTERIOR.deckZ ? INTERIOR.deckYMax : INTERIOR.yMax;
+    p2.y = Zn.clamp(p2.y, INTERIOR.yMin, yMax);
+    return p2;
   }
   function setCameraFov(nextFov) {
     if (Math.abs(camera.fov - nextFov) > 0.04) {
@@ -15435,8 +15443,10 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       camera.up.set(0, 1, 0);
       camera.lookAt(_look);
       focusPoint.copy(_look);
+      clampInterior(camera.position, true);
+      camera.lookAt(_look);
       setCameraFov(Zn.lerp(48, CINEMA_FOV, smooth01(0.1, 1, e)));
-      setCameraNear(Zn.lerp(0.1, FOLLOW_RADIUS * FOLLOW_NEAR_K, smooth01(0.4, 1, e)));
+      setCameraNear(0.2);
       lights = FULL;
       tiltShift = smooth01(0.5, 1, e);
     }
@@ -15618,9 +15628,10 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       desiredTarget.copy(followTarget);
       focusPoint.copy(followTarget);
       camera.position.copy(target).add(_pos.setFromSpherical(spherical));
+      clampInterior(camera.position, true);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
-      setCameraNear(Math.max(1, spherical.radius * FOLLOW_NEAR_K));
+      setCameraNear(0.2);
     } else if (!wasFollowing) {
       const endPos = new Ci().setFromSpherical(desiredSpherical).add(followTarget);
       focusPose(endPos.toArray(), followTarget.toArray(), false, CINEMA_FOV);
@@ -15628,7 +15639,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     }
   }
   function enterOverview() {
-    focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
+    focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false, OVERVIEW_FOV);
   }
   function setFollowTarget(x, y2, z2) {
     followTarget.set(x, y2 + FOLLOW_EYE_Y + FOLLOW_LEAD_Y, z2 - FOLLOW_LEAD_Z);
@@ -15644,13 +15655,14 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     setCameraFov(fov);
     const nextPos = new Ci(camPosArr[0], camPosArr[1], camPosArr[2]);
     const nextTgt = new Ci(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
+    anchorTheta = Math.atan2(nextPos.x - nextTgt.x, nextPos.z - nextTgt.z);
     if (snap) {
       tweenActive = false;
       target.copy(nextTgt);
       desiredTarget.copy(nextTgt);
       focusPoint.copy(nextTgt);
-      camera.position.copy(nextPos);
-      syncSphericalFromPos(nextPos, nextTgt);
+      camera.position.copy(clampInterior(nextPos, false));
+      syncSphericalFromPos(camera.position, nextTgt);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
       return;
@@ -15712,14 +15724,15 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       const raw = Math.min(1, tweenElapsed / TWEEN_DURATION);
       const e = raw * raw * raw * (raw * (raw * 6 - 15) + 10);
       camera.position.lerpVectors(tweenStartPos, tweenEndPos, e);
-      camera.position.y += Math.sin(e * Math.PI) * 1.4;
+      camera.position.y += Math.sin(e * Math.PI) * 0.6;
+      clampInterior(camera.position, followMode);
       target.lerpVectors(tweenStartTarget, tweenEndTarget, e);
       desiredTarget.copy(target);
       focusPoint.copy(target);
       syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
-      setCameraNear(1);
+      setCameraNear(0.2);
       if (raw >= 1) {
         tweenActive = false;
         if (followMode) clampDesired();
@@ -15733,9 +15746,10 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
     target.lerp(desiredTarget, damping);
     focusPoint.copy(target);
-    setCameraNear(followMode ? Math.max(1, spherical.radius * FOLLOW_NEAR_K) : 1);
+    setCameraNear(0.2);
     _offset.setFromSpherical(spherical);
     camera.position.copy(target).add(_offset);
+    clampInterior(camera.position, followMode);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
   }
@@ -15750,6 +15764,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     window.removeEventListener("keydown", onKeyDown);
   }
   return {
+    HEROINE_START_Z,
     OVERVIEW_POS: OVERVIEW_POS.toArray(),
     OVERVIEW_TARGET: OVERVIEW_TARGET.toArray(),
     startMaterialize,
@@ -16283,7 +16298,6 @@ async function init() {
   let pedestals = null;
   let chandeliers = null;
   let organ = null;
-  let vaultWebMesh = null;
   function applyLoadingVisuals(p01) {
     const p2 = Zn.clamp(p01, 0, 1);
     realLoadProgress = p2;
@@ -16422,13 +16436,24 @@ async function init() {
       heroine.getPosition(_heroinePos);
       cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
     }
-    const rising = cameraRig.getStage() === "autoplay" && cameraRig.getTourState().stopId === "follow";
-    const southBlocks = (cameraRig.isFollowing() || rising) && camera.position.z > 10.8;
-    if (foundation) foundation.mezzGroup.visible = !southBlocks;
-    if (organ) organ.group.visible = !southBlocks;
-    if (spiralStaircase) spiralStaircase.group.visible = !southBlocks;
-    if (!vaultWebMesh && gothicShell) vaultWebMesh = gothicShell.group.getObjectByName("navy-stellar-vault-webs") || null;
-    if (vaultWebMesh) vaultWebMesh.visible = camera.position.y < 24;
+    if (spiralStaircase) {
+      const trailing = cameraRig.isFollowing() || cameraRig.getStage() === "autoplay" && cameraRig.getTourState().stopId === "follow";
+      let blocks = false;
+      if (trailing && heroine) {
+        const ax = camera.position.x;
+        const az = camera.position.z;
+        const bx = _heroinePos.x;
+        const bz = _heroinePos.z;
+        const dx = bx - ax;
+        const dz = bz - az;
+        const len2 = dx * dx + dz * dz || 1;
+        const t2 = Zn.clamp(((0 - ax) * dx + (18 - az) * dz) / len2, 0, 1);
+        const cx = ax + dx * t2;
+        const cz = az + dz * t2;
+        blocks = Math.hypot(cx, cz - 18) < 5.6;
+      }
+      spiralStaircase.group.visible = !blocks;
+    }
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt2, camera, _focusTarget);
     lighting.update(dt2, elapsed, camera);
@@ -16529,7 +16554,7 @@ async function init() {
       run: () => {
         heroine = createHeroine();
         heroine.setCollider(collider);
-        heroine.placeAt(0, 12, true);
+        heroine.placeAt(0, cameraRig.HEROINE_START_Z, true);
         solidWorldGroup.add(heroine.group);
       }
     },
