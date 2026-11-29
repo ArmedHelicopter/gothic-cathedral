@@ -3,18 +3,18 @@ import { smooth01 } from './geo.js';
 
 /**
  * 2.5D Diorama Camera Controller (homepage visual language):
- * 1) 'loading'   : hold high telephoto overview while blueprint wireframe draws
- * 2) 'materialize': gold scan wave rises while camera holds the overview (no FPV dive)
- * 3) 'autoplay'  : guided landmark tour over 6 stops with pause/skip support
+ * 1) 'loading'   : look straight down the spiral stairwell while the blueprint draws
+ * 2) 'materialize': gold scan wave sweeps down through the stairwell
+ * 3) 'autoplay'  : stairwell dive -> vault look-up -> chandelier ignition -> rise to overview
  * 4) 'explore'   : damped spherical drag-orbit (elevation clamp) + wheel zoom, telephoto fov 24
  */
 
 const OVERVIEW_TARGET = new THREE.Vector3(0.0, 6.5, 1.0);
-// Same viewing direction as before, pulled in to 0.62x distance (~105 m) so the
-// cut-open model fills ~75-80% of the frame instead of ~45%.
+// High oblique (~52deg) so the sight line clears the near arcade piers into the nave,
+// pulled in to 0.56x of the original distance so the cut-open model fills the frame.
 const OVERVIEW_POS = new THREE.Vector3(80.4, 140.9, 68.5)
   .sub(OVERVIEW_TARGET)
-  .multiplyScalar(0.62)
+  .multiplyScalar(0.56)
   .add(OVERVIEW_TARGET);
 const CINEMA_FOV = 24;
 
@@ -24,44 +24,32 @@ const RADIUS_MIN = 10.0;
 const RADIUS_MAX = 190.0;
 const TWEEN_DURATION = 1.15;
 
-// Guided tour stops (pos, look-at target, label) — high oblique telephoto with
-// sight lines through the open dollhouse cut (near walls auto-fade).
-const TOUR_KF = [
-  {
-    pos: [13.5, 18.5, 34.0], att: [0.0, 2.0, 19.0],
-    stop: { id: 'entrance', index: 0, label: '01/06 · 入口与螺旋梯' },
-  },
-  {
-    // Above the dollhouse cut (y 27 > cut ~17) and inside the wall line, looking north
-    // down the pedestal row: no wall, window tracery or mezzanine deck crosses the view.
-    // Camera over the nave on the opposite side of the axis, so the row's own
-    // elevation (x = ±9.2) sits BEHIND the pedestals rather than between.
-    pos: [3.5, 27.0, 18.0], att: [-5.6, 1.4, 0.5],
-    stop: { id: 'nave-left', index: 1, label: '02/06 · 中殿展台 · 左列' },
-  },
-  {
-    pos: [-3.5, 27.0, 18.0], att: [5.6, 1.4, 0.5],
-    stop: { id: 'nave-right', index: 2, label: '03/06 · 中殿展台 · 右列' },
-  },
-  {
-    pos: [0.0, 18.0, 42.0], att: [0.0, 11.0, 27.0],
-    stop: { id: 'organ', index: 3, label: '04/06 · 管风琴楼廊' },
-  },
-  {
-    pos: [9.5, 21.0, 3.0], att: [0.0, 15.5, -4.5],
-    stop: { id: 'vault', index: 4, label: '05/06 · 星形拱顶仰角' },
-  },
-  {
-    pos: [9.0, 18.5, -10.0], att: [0.0, 4.4, -20.5],
-    stop: { id: 'painting', index: 5, label: '06/06 · 未竟之作' },
-  },
-  {
-    pos: OVERVIEW_POS.toArray(), att: OVERVIEW_TARGET.toArray(),
-    stop: { id: 'overview', index: -1, label: '全景俯瞰 · 剖切沙盘' },
-  },
+// Opening sequence (restored from the first-person build, then lifted into the diorama):
+//   dive   : straight down the spiral stairwell to eye level
+//   lookup : tilt up toward the brass chandeliers (the diorama cut has no vault)
+//   ignite : chandeliers light near->far, settle facing the veiled painting
+//   rise   : pull back and up out of the cut into the dollhouse overview
+const STAIRWELL_POS = new THREE.Vector3(0.0, 15.8, 18.0);
+const SOVEREIGN_POS = new THREE.Vector3(0.0, 1.6, 12.0);
+const SOVEREIGN_TARGET = new THREE.Vector3(0.0, 4.75, -20.5);
+const SOVEREIGN_PITCH = Math.atan2(
+  SOVEREIGN_TARGET.y - SOVEREIGN_POS.y,
+  Math.abs(SOVEREIGN_TARGET.z - SOVEREIGN_POS.z)
+);
+const T_DIVE = 2.4;
+const T_LOOK = 1.0;
+const T_IGNITE = 2.5;
+const T_RISE = 3.4;
+const AUTOPLAY_DURATION = T_DIVE + T_LOOK + T_IGNITE + T_RISE;
+const B_LOOK = T_DIVE / AUTOPLAY_DURATION;
+const B_IGNITE = (T_DIVE + T_LOOK) / AUTOPLAY_DURATION;
+const B_RISE = (T_DIVE + T_LOOK + T_IGNITE) / AUTOPLAY_DURATION;
+const TOUR_STOPS = [
+  { id: 'dive', index: 0, label: '序 · 螺旋阶梯俯冲', tStart: 0 },
+  { id: 'chandeliers', index: 1, label: '仰望 · 黄铜吊灯', tStart: B_LOOK },
+  { id: 'ignite', index: 2, label: '点灯 · 未竟之作', tStart: B_IGNITE },
+  { id: 'overview', index: -1, label: '全景俯瞰 · 剖切沙盘', tStart: B_RISE },
 ];
-
-const AUTOPLAY_DURATION = 30.0;
 
 export function createCameraController(
   camera,
@@ -81,90 +69,21 @@ export function createCameraController(
 
   const _pos = new THREE.Vector3();
   const _look = new THREE.Vector3();
-  const _prev = new THREE.Vector3();
   const _dir = new THREE.Vector3();
 
-  const tourPosCurve = new THREE.CatmullRomCurve3(
-    TOUR_KF.map((k) => new THREE.Vector3(...k.pos)),
-    false,
-    'centripetal',
-    0.5
-  );
-  tourPosCurve.arcLengthDivisions = 1600;
-  const tourAttCurve = new THREE.CatmullRomCurve3(
-    TOUR_KF.map((k) => new THREE.Vector3(...k.att)),
-    false,
-    'centripetal',
-    0.5
-  );
-  tourAttCurve.arcLengthDivisions = 1600;
-
-  // Uniform-arc-length sampled tour track with light 2-pass smoothing (kills knot shudder).
-  const CURVE_DIVS = 1200;
-  const bakedPos = [];
-  const bakedAtt = [];
-  for (let k = 0; k <= CURVE_DIVS; k += 1) {
-    const u = k / CURVE_DIVS;
-    bakedPos.push(tourPosCurve.getPoint(u));
-    bakedAtt.push(tourAttCurve.getPoint(u));
-  }
-  for (let pass = 0; pass < 2; pass += 1) {
-    for (let i = 1; i < CURVE_DIVS; i += 1) {
-      bakedPos[i].lerp(bakedPos[i - 1].clone().add(bakedPos[i + 1]).multiplyScalar(0.5), 0.34);
-      bakedAtt[i].lerp(bakedAtt[i - 1].clone().add(bakedAtt[i + 1]).multiplyScalar(0.5), 0.34);
-    }
-  }
-
-  // Angular-velocity-limited speed profile: cap pan rate so the telephoto look stays smooth.
-  const progressTable = new Float64Array(CURVE_DIVS + 1);
-  {
-    const ds = tourPosCurve.getLength() / CURVE_DIVS;
-    let accumT = 0;
-    for (let k = 1; k <= CURVE_DIVS; k += 1) {
-      const uMid = (k - 0.5) / CURVE_DIVS;
-      const pMid = bakedPos[k].distanceTo(bakedPos[k - 1]);
-      const dAngRad = Math.acos(
-        THREE.MathUtils.clamp(_dir.copy(bakedAtt[k]).sub(bakedPos[k]).normalize().dot(
-          _prev.copy(bakedAtt[k - 1]).sub(bakedPos[k - 1]).normalize()
-        ), -1, 1)
-      );
-      const dMid = pMid > 0.01 ? pMid : 0.01;
-      const angPerMeter = dAngRad / dMid;
-      const edge = (0.42 + 0.58 * smooth01(0, 8, uMid * ds * CURVE_DIVS))
-        * (0.30 + 0.70 * smooth01(0, 10, 1 - uMid));
-      const turnCap = 0.05 / Math.max(angPerMeter, 0.008);
-      accumT += ds / Math.max(0.35, edge * Math.min(1.0, turnCap));
-      progressTable[k] = accumT;
-    }
-    const total = progressTable[CURVE_DIVS] || 1;
-    for (let k = 0; k <= CURVE_DIVS; k += 1) progressTable[k] /= total;
-    progressTable[CURVE_DIVS] = 1;
-  }
-
-  function uFromProgress(rawT) {
-    const p = THREE.MathUtils.clamp(rawT, 0, 1);
-    if (p <= 0) return 0;
-    if (p >= 1) return 1;
-    let lo = 0;
-    let hi = CURVE_DIVS;
-    while (lo + 1 < hi) {
-      const mid = (lo + hi) >> 1;
-      if (progressTable[mid] <= p) lo = mid;
-      else hi = mid;
-    }
-    const span = progressTable[hi] - progressTable[lo];
-    const frac = span > 1e-9 ? (p - progressTable[lo]) / span : 0;
-    return (lo + frac) / CURVE_DIVS;
-  }
-
-  const TOUR_STOPS = TOUR_KF.map((k, idx) => {
-    if (!k.stop) return null;
-    const u = idx / (TOUR_KF.length - 1);
-    // Derive the stop's progress from the arc-length/velocity progressTable at its
-    // keyframe so the label matches where the camera actually is on the curve.
-    const sampleIdx = Math.min(CURVE_DIVS, Math.max(0, Math.round(u * CURVE_DIVS)));
-    return { ...k.stop, tStart: idx === 0 ? 0 : progressTable[sampleIdx] };
-  }).filter(Boolean);
+  const divePosCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 15.8, 18.0),
+    new THREE.Vector3(0.0, 10.6, 18.0),
+    new THREE.Vector3(0.0, 5.2, 17.6),
+    new THREE.Vector3(0.0, 2.4, 14.5),
+    SOVEREIGN_POS.clone(),
+  ]);
+  const risePosCurve = new THREE.CatmullRomCurve3([
+    SOVEREIGN_POS.clone(),
+    new THREE.Vector3(1.5, 5.5, 18.0),
+    new THREE.Vector3(14.0, 30.0, 34.0),
+    OVERVIEW_POS.clone(),
+  ], false, 'centripetal', 0.5);
 
   function getStopForProgress(rawT) {
     let current = TOUR_STOPS[0];
@@ -210,6 +129,8 @@ export function createCameraController(
     onStageChange?.(next);
   }
 
+  let tiltShift = 1;
+
   function emitTourProgress(rawT) {
     const stop = getStopForProgress(rawT);
     onTourStep?.({
@@ -218,45 +139,68 @@ export function createCameraController(
       stopIndex: stop.index,
       stopId: stop.id,
       stopLabel: stop.label,
+      tiltShift,
     });
   }
 
-function applyOverviewPose(p01 = 1) {
-  const p = THREE.MathUtils.clamp(p01, 0, 1);
-  camera.position.set(
-    OVERVIEW_POS.x,
-    OVERVIEW_POS.y + (1 - p) * 4.0,
-    OVERVIEW_POS.z + (1 - p) * 5.0
-  );
-  camera.up.set(0, 1, 0);
-  camera.lookAt(OVERVIEW_TARGET);
-  setCameraFov(CINEMA_FOV);
-}
-
-  function applyMaterializeAt(m01) {
-    const m = THREE.MathUtils.clamp(m01, 0, 1);
-    applyOverviewPose(1);
-    const scanY = THREE.MathUtils.lerp(20.5, -1.4, smooth01(0.0, 0.96, m));
-    onMaterializeStep?.({ m, scanY });
-  }
-
-  function applyTourAt(rawT) {
-    const clampedT = THREE.MathUtils.clamp(rawT, 0, 1);
-    const u = uFromProgress(clampedT);
-    const c = u * CURVE_DIVS;
-    const lo = Math.min(CURVE_DIVS - 1, Math.floor(c));
-    const hi = lo + 1;
-    const frac = c - lo;
-
-    _pos.copy(bakedPos[lo]).lerp(bakedPos[hi], frac);
-    _look.copy(bakedAtt[lo]).lerp(bakedAtt[hi], frac);
-
-    camera.position.copy(_pos);
+  // Point the camera along (yaw 0 = -Z) at the given pitch from pos
+  function lookPitch(pos, pitchRad) {
+    camera.position.copy(pos);
+    _look.set(0, Math.sin(pitchRad), -Math.cos(pitchRad)).multiplyScalar(20).add(pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
     focusPoint.copy(_look);
-    setCameraFov(CINEMA_FOV);
-    emitTourProgress(clampedT);
+  }
+
+  function applyStairwellPose(lift = 0) {
+    _pos.copy(STAIRWELL_POS);
+    _pos.y += lift;
+    lookPitch(_pos, -1.555);
+    setCameraFov(54);
+    tiltShift = 0;
+  }
+
+  function applyMaterializeAt(m01) {
+    const m = THREE.MathUtils.clamp(m01, 0, 1);
+    applyStairwellPose((1 - smooth01(0, 1, m)) * 1.0);
+    const scanY = THREE.MathUtils.lerp(20.5, -1.4, smooth01(0.0, 0.96, m));
+    onMaterializeStep?.({ m, scanY, tiltShift: 0 });
+  }
+
+  function applyTourAt(rawT) {
+    const sec = THREE.MathUtils.clamp(rawT, 0, 1) * AUTOPLAY_DURATION;
+    if (sec < T_DIVE) {
+      const u = sec / T_DIVE;
+      const curveT = THREE.MathUtils.clamp(1.0 - Math.pow(1.0 - u, 1.32), 0, 1);
+      divePosCurve.getPoint(curveT, _pos);
+      lookPitch(_pos, THREE.MathUtils.lerp(-1.555, 0.02, smooth01(0.38, 0.96, u)));
+      const stretch = Math.sin(smooth01(0.06, 0.92, u) * Math.PI);
+      setCameraFov(THREE.MathUtils.lerp(54, 50, u) + stretch * 20.0);
+      tiltShift = 0;
+    } else if (sec < T_DIVE + T_LOOK) {
+      const u = (sec - T_DIVE) / T_LOOK;
+      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.02, 0.42, smooth01(0, 1, u)));
+      setCameraFov(THREE.MathUtils.lerp(50, 58, smooth01(0, 1, u)));
+      tiltShift = 0;
+    } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
+      const t = sec - T_DIVE - T_LOOK;
+      const settle = smooth01(0.5, T_IGNITE, t);
+      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.42, SOVEREIGN_PITCH, settle));
+      setCameraFov(THREE.MathUtils.lerp(58, 48, settle));
+      tiltShift = 0;
+    } else {
+      const u = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
+      const e = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+      risePosCurve.getPoint(e, _pos);
+      _look.lerpVectors(SOVEREIGN_TARGET, OVERVIEW_TARGET, smooth01(0.0, 0.7, e));
+      camera.position.copy(_pos);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(_look);
+      focusPoint.copy(_look);
+      setCameraFov(THREE.MathUtils.lerp(48, CINEMA_FOV, smooth01(0.15, 1.0, e)));
+      tiltShift = smooth01(0.55, 1.0, e);
+    }
+    emitTourProgress(THREE.MathUtils.clamp(rawT, 0, 1));
   }
 
   // ---- pointer input (drag-orbit + pinch zoom), click detection ----
@@ -352,7 +296,7 @@ function applyOverviewPose(p01 = 1) {
   // ---- stage control API ----
   function setLoadingProgress(p01) {
     setStage('loading');
-    applyOverviewPose(THREE.MathUtils.clamp(p01, 0, 1));
+    applyStairwellPose((1 - THREE.MathUtils.clamp(p01, 0, 1)) * 1.4);
   }
 
   function startMaterialize() {

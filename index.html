@@ -11074,7 +11074,7 @@ function createCathedralTextures(renderer) {
     for (let y2 = 0; y2 < cells; y2 += 1) {
       for (let x = 0; x < cells; x += 1) {
         const white = (x + y2) % 2 === 0;
-        ctx.fillStyle = white ? "#ECE9E3" : "#111316";
+        ctx.fillStyle = white ? "#F1E8D8" : "#5B6A86";
         ctx.fillRect(x * cell, y2 * cell, cell, cell);
         ctx.save();
         ctx.beginPath();
@@ -11989,9 +11989,9 @@ function createCathedralMaterials(textures) {
     `
   });
   mats.lancetGlassMat = new pd({
-    color: new Kr("#12306E"),
-    emissive: new Kr("#12306E"),
-    emissiveIntensity: 1.25,
+    color: new Kr("#4F7FC2"),
+    emissive: new Kr("#3A69AE"),
+    emissiveIntensity: 0.85,
     roughness: 0.28,
     metalness: 0.04,
     side: p
@@ -12005,9 +12005,9 @@ function createCathedralMaterials(textures) {
     side: p
   });
   mats.roseGlassMat = new pd({
-    color: new Kr("#12306E"),
-    emissive: new Kr("#12306E"),
-    emissiveIntensity: 1.45,
+    color: new Kr("#4F7FC2"),
+    emissive: new Kr("#3A69AE"),
+    emissiveIntensity: 1,
     roughness: 0.26,
     metalness: 0.04,
     side: p
@@ -12025,10 +12025,11 @@ function createCathedralMaterials(textures) {
       varying vec2 vUv;
       void main() {
         float y = clamp(vUv.y, 0.0, 1.0);
-        vec3 horizon = vec3(0.10, 0.16, 0.35);
-        vec3 zenith = vec3(0.025, 0.045, 0.14);
+        // Daylight seen through the glass: warm cream horizon to soft blue
+        vec3 horizon = vec3(0.98, 0.88, 0.70);
+        vec3 zenith = vec3(0.60, 0.76, 0.94);
         vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.92, y));
-        gl_FragColor = vec4(sky * 1.3, clamp(uOpacity, 0.0, 1.0));
+        gl_FragColor = vec4(sky, clamp(uOpacity, 0.0, 1.0));
       }
     `
   });
@@ -12716,6 +12717,24 @@ function createFoundationComponent(mats) {
   const mezzGroup = new jl();
   group.add(floorGroup, daisGroup, mezzGroup);
   const wireSourceGeos = [];
+  const lawn = new Bs(
+    new du(160, 64),
+    new pd({ color: "#9DB27A", roughness: 0.96, metalness: 0 })
+  );
+  lawn.rotation.x = -Math.PI / 2;
+  lawn.position.set(0, -0.06, 1.2);
+  lawn.receiveShadow = true;
+  lawn.name = "outdoorGround";
+  floorGroup.add(lawn);
+  const plaza = new Bs(
+    new ha(44, 78),
+    new pd({ color: "#E6D9BF", roughness: 0.9, metalness: 0 })
+  );
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.set(0, -0.03, 4);
+  plaza.receiveShadow = true;
+  plaza.name = "outdoorGround";
+  floorGroup.add(plaza);
   const naveFloorGeo = new ha(18.4, 55.2);
   const naveFloor = new Bs(naveFloorGeo, mats.naveInlayMat);
   naveFloor.rotation.x = -Math.PI / 2;
@@ -13485,7 +13504,7 @@ function createGothicShellComponent(mats) {
     registerFadeObject(mesh, mat, normalVec, centerX, centerZ, isGable);
   }
   function updateFades(camera, dt2, focusTarget) {
-    const damp = 1 - Math.exp(-Math.max(dt2, 1e-4) * 6);
+    const damp = 1 - Math.exp(-Math.max(dt2, 1e-4) * 10);
     const camHigh = camera.position.y > 13;
     let ocTotal = 0;
     if (focusTarget) {
@@ -13502,13 +13521,10 @@ function createGothicShellComponent(mats) {
       const facing = w2.normal.x * toCam.x + w2.normal.z * toCam.z;
       let targetOpacity = 1;
       if (w2.isGable) {
-        if (facing > 0.15 && camHigh) targetOpacity = 0.06;
-        else if (facing > 0.62) targetOpacity = 0.06;
-      } else {
-        const threshold = 0.12;
-        if (facing > threshold) {
-          targetOpacity = Zn.mapLinear(facing, threshold, 0.85, 1, 0.06);
-        }
+        if (facing > 0.15 && camHigh) targetOpacity = 0;
+        else if (facing > 0.62) targetOpacity = 0;
+      } else if (facing > 0.18) {
+        targetOpacity = 0;
       }
       if (ocTotal > 1 && !w2.isGable) {
         _ocS.copy(w2.sphereCenter).sub(camera.position);
@@ -13517,14 +13533,14 @@ function createGothicShellComponent(mats) {
           _ocLat.copy(_ocAxis).multiplyScalar(axial);
           _ocLat.subVectors(_ocS, _ocLat);
           const lateral = _ocLat.length();
-          if (lateral < w2.radius + 6.5) targetOpacity = Math.min(targetOpacity, 0.06);
+          if (lateral < w2.radius + 6.5) targetOpacity = 0;
         }
       }
-      const clamped = Zn.clamp(targetOpacity, 0.06, 1);
+      const clamped = Zn.clamp(targetOpacity, 0, 1);
       w2.opacity += (clamped - w2.opacity) * damp;
       w2.mat.opacity = w2.opacity;
       if (w2.mat.uniforms && w2.mat.uniforms.uOpacity) w2.mat.uniforms.uOpacity.value = w2.opacity;
-      w2.mesh.visible = w2.opacity > 0.075;
+      w2.mesh.visible = w2.opacity > 0.04;
       w2.mat.depthWrite = w2.opacity > 0.55;
     }
   }
@@ -14521,9 +14537,24 @@ function smooth012(a, b, v) {
 function createLightingComponent(scene, renderer, mats) {
   const group = new jl();
   group.name = "lighting";
-  const BASE_FOG_DENSITY = 32e-4;
-  scene.background = new Kr("#0A1230");
-  scene.fog = new nc("#0B1430", BASE_FOG_DENSITY);
+  const BASE_FOG_DENSITY = 22e-4;
+  {
+    const bg = document.createElement("canvas");
+    bg.width = 4;
+    bg.height = 256;
+    const g2 = bg.getContext("2d");
+    const grad = g2.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#9DBEDF");
+    grad.addColorStop(0.45, "#D8DFE2");
+    grad.addColorStop(0.78, "#F1E2C6");
+    grad.addColorStop(1, "#EAD7B4");
+    g2.fillStyle = grad;
+    g2.fillRect(0, 0, 4, 256);
+    const bgTex = new Vh(bg);
+    bgTex.colorSpace = Je;
+    scene.background = bgTex;
+  }
+  scene.fog = new nc("#EEDFC4", BASE_FOG_DENSITY);
   let keyLight;
   let hemiLight;
   let paintingSpot;
@@ -14548,8 +14579,8 @@ function createLightingComponent(scene, renderer, mats) {
       side: d,
       depthWrite: false,
       uniforms: {
-        uHorizon: { value: new Kr("#1A2A5A") },
-        uZenith: { value: new Kr("#0A1230") },
+        uHorizon: { value: new Kr("#F2DDB8") },
+        uZenith: { value: new Kr("#8FB4DA") },
         uWarm: { value: new Kr("#C9A961") }
       },
       vertexShader: `
@@ -14568,7 +14599,7 @@ function createLightingComponent(scene, renderer, mats) {
           float h = smoothstep(-0.15, 0.85, vDirection.y);
           vec3 color = mix(uHorizon, uZenith, h);
           float warm = pow(max(0.0001, dot(normalize(vDirection), normalize(vec3(-0.3, 0.25, -0.8)))), 18.0);
-          color += uWarm * warm * 0.12;
+          color += uWarm * warm * 0.35;
           gl_FragColor = vec4(color, 1.0);
         }
       `
@@ -14577,7 +14608,7 @@ function createLightingComponent(scene, renderer, mats) {
     const pmrem = new Na(renderer);
     const envRT = pmrem.fromScene(envScene, 0.06, 0.1, 100);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.34;
+    scene.environmentIntensity = 0.38;
     envMat.dispose();
     pmrem.dispose();
   }
@@ -14618,24 +14649,24 @@ function createLightingComponent(scene, renderer, mats) {
     group.add(mesh);
   }
   function buildLightsAndRays() {
-    keyLight = new mp("#C2CDDF", 1.6);
-    keyLight.position.set(24, 18.5, 4.5);
-    keyLight.target.position.set(-4, 2.5, -2);
+    keyLight = new mp("#FFD39A", 3.6);
+    keyLight.position.set(34, 42, 22);
+    keyLight.target.position.set(0, 0, 1);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 76;
-    keyLight.shadow.camera.left = -32;
-    keyLight.shadow.camera.right = 32;
-    keyLight.shadow.camera.top = 28;
-    keyLight.shadow.camera.bottom = -28;
+    keyLight.shadow.camera.far = 130;
+    keyLight.shadow.camera.left = -38;
+    keyLight.shadow.camera.right = 38;
+    keyLight.shadow.camera.top = 38;
+    keyLight.shadow.camera.bottom = -38;
     keyLight.shadow.bias = -45e-5;
     keyLight.shadow.normalBias = 0.036;
     keyLight.shadow.radius = 2.2;
-    keyLight.userData.baseIntensity = 1.6;
+    keyLight.userData.baseIntensity = 3.6;
     group.add(keyLight, keyLight.target);
-    hemiLight = new ep("#7F8798", "#0B1430", 0.62);
-    hemiLight.userData.baseIntensity = 0.62;
+    hemiLight = new ep("#C9DAF0", "#6E5C48", 0.55);
+    hemiLight.userData.baseIntensity = 0.55;
     group.add(hemiLight);
     paintingSpot = new op("#FFE0A3", 165, 38, 0.21, 0.56, 1.12);
     paintingSpot.position.set(0, 23, -17.2);
@@ -14706,8 +14737,8 @@ function createLightingComponent(scene, renderer, mats) {
       side: p,
       blending: g,
       uniforms: {
-        uColor: { value: new Kr("#416EAD") },
-        uCoreColor: { value: new Kr("#9BBCE5") },
+        uColor: { value: new Kr("#E8B86A") },
+        uCoreColor: { value: new Kr("#FFF0D2") },
         uOpacity: { value: 0.13 },
         uCamPos: { value: new Ci() }
       },
@@ -14753,7 +14784,7 @@ function createLightingComponent(scene, renderer, mats) {
         );
       }
     }
-    navyDust = makeDustSystem(72, "#91A9D4", 0.095, 0.32, 1.7, (i) => {
+    navyDust = makeDustSystem(72, "#FFE9C4", 0.095, 0.3, 1.7, (i) => {
       const a = i * 2.39996;
       return [Math.sin(a) * (2 + i % 7), 1.2 + i % 13 * 1.1, 22 - i % 47];
     });
@@ -14937,9 +14968,9 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomStrength: { value: 0.11 },
       uBloomBoost: { value: 0 },
       uBloomTint: { value: new Ci(1, 0.99, 0.96) },
-      uVignetteTint: { value: new Ci(0.015, 0.035, 0.11) },
+      uVignetteTint: { value: new Ci(0.93, 0.86, 0.74) },
       uTiltShift: { value: 1 },
-      uFocusBand: { value: new Jn(0.3, 0.78) }
+      uFocusBand: { value: new Jn(0.2, 0.84) }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -14970,7 +15001,7 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
         // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
         float dy = max(0.0, uFocusBand.x - vUv.y) * 1.45 + max(0.0, vUv.y - uFocusBand.y) * 1.55;
         float coc = smoothstep(0.0, 0.24, dy);
-        vec3 col = mix(sharp, blurCol, coc * 0.72 * uTiltShift);
+        vec3 col = mix(sharp, blurCol, coc * 0.45 * uTiltShift);
 
         // Highlight bloom in linear HDR space (existing cathedral look)
         vec3 hi = clamp(blurCol - vec3(uBloomThreshold), vec3(0.0), vec3(14.0));
@@ -14978,7 +15009,7 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
 
         float rDist = length((vUv - 0.5) * vec2(1.16, 1.0));
         float vig = smoothstep(0.52, 1.02, rDist);
-        col = mix(col, mix(col * 0.48, uVignetteTint, 0.36), vig * 0.42);
+        col = mix(col, mix(col * 0.9, uVignetteTint, 0.45), vig * 0.30);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -15241,55 +15272,34 @@ function createInteriorCollider() {
 
 // src/camera.js
 var OVERVIEW_TARGET = new Ci(0, 6.5, 1);
-var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5).sub(OVERVIEW_TARGET).multiplyScalar(0.62).add(OVERVIEW_TARGET);
+var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5).sub(OVERVIEW_TARGET).multiplyScalar(0.56).add(OVERVIEW_TARGET);
 var CINEMA_FOV = 24;
 var PHI_MIN = 0.489;
 var PHI_MAX = 1.186;
 var RADIUS_MIN = 10;
 var RADIUS_MAX = 190;
 var TWEEN_DURATION = 1.15;
-var TOUR_KF = [
-  {
-    pos: [13.5, 18.5, 34],
-    att: [0, 2, 19],
-    stop: { id: "entrance", index: 0, label: "01/06 \xB7 \u5165\u53E3\u4E0E\u87BA\u65CB\u68AF" }
-  },
-  {
-    // Above the dollhouse cut (y 27 > cut ~17) and inside the wall line, looking north
-    // down the pedestal row: no wall, window tracery or mezzanine deck crosses the view.
-    // Camera over the nave on the opposite side of the axis, so the row's own
-    // elevation (x = ±9.2) sits BEHIND the pedestals rather than between.
-    pos: [3.5, 27, 18],
-    att: [-5.6, 1.4, 0.5],
-    stop: { id: "nave-left", index: 1, label: "02/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u5DE6\u5217" }
-  },
-  {
-    pos: [-3.5, 27, 18],
-    att: [5.6, 1.4, 0.5],
-    stop: { id: "nave-right", index: 2, label: "03/06 \xB7 \u4E2D\u6BBF\u5C55\u53F0 \xB7 \u53F3\u5217" }
-  },
-  {
-    pos: [0, 18, 42],
-    att: [0, 11, 27],
-    stop: { id: "organ", index: 3, label: "04/06 \xB7 \u7BA1\u98CE\u7434\u697C\u5ECA" }
-  },
-  {
-    pos: [9.5, 21, 3],
-    att: [0, 15.5, -4.5],
-    stop: { id: "vault", index: 4, label: "05/06 \xB7 \u661F\u5F62\u62F1\u9876\u4EF0\u89D2" }
-  },
-  {
-    pos: [9, 18.5, -10],
-    att: [0, 4.4, -20.5],
-    stop: { id: "painting", index: 5, label: "06/06 \xB7 \u672A\u7ADF\u4E4B\u4F5C" }
-  },
-  {
-    pos: OVERVIEW_POS.toArray(),
-    att: OVERVIEW_TARGET.toArray(),
-    stop: { id: "overview", index: -1, label: "\u5168\u666F\u4FEF\u77B0 \xB7 \u5256\u5207\u6C99\u76D8" }
-  }
+var STAIRWELL_POS = new Ci(0, 15.8, 18);
+var SOVEREIGN_POS = new Ci(0, 1.6, 12);
+var SOVEREIGN_TARGET = new Ci(0, 4.75, -20.5);
+var SOVEREIGN_PITCH = Math.atan2(
+  SOVEREIGN_TARGET.y - SOVEREIGN_POS.y,
+  Math.abs(SOVEREIGN_TARGET.z - SOVEREIGN_POS.z)
+);
+var T_DIVE = 2.4;
+var T_LOOK = 1;
+var T_IGNITE = 2.5;
+var T_RISE = 3.4;
+var AUTOPLAY_DURATION = T_DIVE + T_LOOK + T_IGNITE + T_RISE;
+var B_LOOK = T_DIVE / AUTOPLAY_DURATION;
+var B_IGNITE = (T_DIVE + T_LOOK) / AUTOPLAY_DURATION;
+var B_RISE = (T_DIVE + T_LOOK + T_IGNITE) / AUTOPLAY_DURATION;
+var TOUR_STOPS = [
+  { id: "dive", index: 0, label: "\u5E8F \xB7 \u87BA\u65CB\u9636\u68AF\u4FEF\u51B2", tStart: 0 },
+  { id: "chandeliers", index: 1, label: "\u4EF0\u671B \xB7 \u9EC4\u94DC\u540A\u706F", tStart: B_LOOK },
+  { id: "ignite", index: 2, label: "\u70B9\u706F \xB7 \u672A\u7ADF\u4E4B\u4F5C", tStart: B_IGNITE },
+  { id: "overview", index: -1, label: "\u5168\u666F\u4FEF\u77B0 \xB7 \u5256\u5207\u6C99\u76D8", tStart: B_RISE }
 ];
-var AUTOPLAY_DURATION = 30;
 function createCameraController(camera, domElement, _collider, { onMaterializeStep, onTourStep, onStageChange }) {
   let stage = "loading";
   let reducedMotion = false;
@@ -15300,80 +15310,20 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   let tourPaused = false;
   const _pos = new Ci();
   const _look = new Ci();
-  const _prev = new Ci();
   const _dir = new Ci();
-  const tourPosCurve = new Jh(
-    TOUR_KF.map((k2) => new Ci(...k2.pos)),
-    false,
-    "centripetal",
-    0.5
-  );
-  tourPosCurve.arcLengthDivisions = 1600;
-  const tourAttCurve = new Jh(
-    TOUR_KF.map((k2) => new Ci(...k2.att)),
-    false,
-    "centripetal",
-    0.5
-  );
-  tourAttCurve.arcLengthDivisions = 1600;
-  const CURVE_DIVS = 1200;
-  const bakedPos = [];
-  const bakedAtt = [];
-  for (let k2 = 0; k2 <= CURVE_DIVS; k2 += 1) {
-    const u2 = k2 / CURVE_DIVS;
-    bakedPos.push(tourPosCurve.getPoint(u2));
-    bakedAtt.push(tourAttCurve.getPoint(u2));
-  }
-  for (let pass = 0; pass < 2; pass += 1) {
-    for (let i = 1; i < CURVE_DIVS; i += 1) {
-      bakedPos[i].lerp(bakedPos[i - 1].clone().add(bakedPos[i + 1]).multiplyScalar(0.5), 0.34);
-      bakedAtt[i].lerp(bakedAtt[i - 1].clone().add(bakedAtt[i + 1]).multiplyScalar(0.5), 0.34);
-    }
-  }
-  const progressTable = new Float64Array(CURVE_DIVS + 1);
-  {
-    const ds = tourPosCurve.getLength() / CURVE_DIVS;
-    let accumT = 0;
-    for (let k2 = 1; k2 <= CURVE_DIVS; k2 += 1) {
-      const uMid = (k2 - 0.5) / CURVE_DIVS;
-      const pMid = bakedPos[k2].distanceTo(bakedPos[k2 - 1]);
-      const dAngRad = Math.acos(
-        Zn.clamp(_dir.copy(bakedAtt[k2]).sub(bakedPos[k2]).normalize().dot(
-          _prev.copy(bakedAtt[k2 - 1]).sub(bakedPos[k2 - 1]).normalize()
-        ), -1, 1)
-      );
-      const dMid = pMid > 0.01 ? pMid : 0.01;
-      const angPerMeter = dAngRad / dMid;
-      const edge = (0.42 + 0.58 * smooth01(0, 8, uMid * ds * CURVE_DIVS)) * (0.3 + 0.7 * smooth01(0, 10, 1 - uMid));
-      const turnCap = 0.05 / Math.max(angPerMeter, 8e-3);
-      accumT += ds / Math.max(0.35, edge * Math.min(1, turnCap));
-      progressTable[k2] = accumT;
-    }
-    const total = progressTable[CURVE_DIVS] || 1;
-    for (let k2 = 0; k2 <= CURVE_DIVS; k2 += 1) progressTable[k2] /= total;
-    progressTable[CURVE_DIVS] = 1;
-  }
-  function uFromProgress(rawT) {
-    const p2 = Zn.clamp(rawT, 0, 1);
-    if (p2 <= 0) return 0;
-    if (p2 >= 1) return 1;
-    let lo2 = 0;
-    let hi2 = CURVE_DIVS;
-    while (lo2 + 1 < hi2) {
-      const mid = lo2 + hi2 >> 1;
-      if (progressTable[mid] <= p2) lo2 = mid;
-      else hi2 = mid;
-    }
-    const span = progressTable[hi2] - progressTable[lo2];
-    const frac = span > 1e-9 ? (p2 - progressTable[lo2]) / span : 0;
-    return (lo2 + frac) / CURVE_DIVS;
-  }
-  const TOUR_STOPS = TOUR_KF.map((k2, idx) => {
-    if (!k2.stop) return null;
-    const u2 = idx / (TOUR_KF.length - 1);
-    const sampleIdx = Math.min(CURVE_DIVS, Math.max(0, Math.round(u2 * CURVE_DIVS)));
-    return { ...k2.stop, tStart: idx === 0 ? 0 : progressTable[sampleIdx] };
-  }).filter(Boolean);
+  const divePosCurve = new Jh([
+    new Ci(0, 15.8, 18),
+    new Ci(0, 10.6, 18),
+    new Ci(0, 5.2, 17.6),
+    new Ci(0, 2.4, 14.5),
+    SOVEREIGN_POS.clone()
+  ]);
+  const risePosCurve = new Jh([
+    SOVEREIGN_POS.clone(),
+    new Ci(1.5, 5.5, 18),
+    new Ci(14, 30, 34),
+    OVERVIEW_POS.clone()
+  ], false, "centripetal", 0.5);
   function getStopForProgress(rawT) {
     let current = TOUR_STOPS[0];
     for (let i = 0; i < TOUR_STOPS.length; i += 1) {
@@ -15411,6 +15361,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     stage = next;
     onStageChange?.(next);
   }
+  let tiltShift = 1;
   function emitTourProgress(rawT) {
     const stop = getStopForProgress(rawT);
     onTourStep?.({
@@ -15418,41 +15369,64 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       paused: tourPaused,
       stopIndex: stop.index,
       stopId: stop.id,
-      stopLabel: stop.label
+      stopLabel: stop.label,
+      tiltShift
     });
   }
-  function applyOverviewPose(p01 = 1) {
-    const p2 = Zn.clamp(p01, 0, 1);
-    camera.position.set(
-      OVERVIEW_POS.x,
-      OVERVIEW_POS.y + (1 - p2) * 4,
-      OVERVIEW_POS.z + (1 - p2) * 5
-    );
-    camera.up.set(0, 1, 0);
-    camera.lookAt(OVERVIEW_TARGET);
-    setCameraFov(CINEMA_FOV);
-  }
-  function applyMaterializeAt(m01) {
-    const m = Zn.clamp(m01, 0, 1);
-    applyOverviewPose(1);
-    const scanY = Zn.lerp(20.5, -1.4, smooth01(0, 0.96, m));
-    onMaterializeStep?.({ m, scanY });
-  }
-  function applyTourAt(rawT) {
-    const clampedT = Zn.clamp(rawT, 0, 1);
-    const u2 = uFromProgress(clampedT);
-    const c2 = u2 * CURVE_DIVS;
-    const lo2 = Math.min(CURVE_DIVS - 1, Math.floor(c2));
-    const hi2 = lo2 + 1;
-    const frac = c2 - lo2;
-    _pos.copy(bakedPos[lo2]).lerp(bakedPos[hi2], frac);
-    _look.copy(bakedAtt[lo2]).lerp(bakedAtt[hi2], frac);
-    camera.position.copy(_pos);
+  function lookPitch(pos, pitchRad) {
+    camera.position.copy(pos);
+    _look.set(0, Math.sin(pitchRad), -Math.cos(pitchRad)).multiplyScalar(20).add(pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
     focusPoint.copy(_look);
-    setCameraFov(CINEMA_FOV);
-    emitTourProgress(clampedT);
+  }
+  function applyStairwellPose(lift = 0) {
+    _pos.copy(STAIRWELL_POS);
+    _pos.y += lift;
+    lookPitch(_pos, -1.555);
+    setCameraFov(54);
+    tiltShift = 0;
+  }
+  function applyMaterializeAt(m01) {
+    const m = Zn.clamp(m01, 0, 1);
+    applyStairwellPose((1 - smooth01(0, 1, m)) * 1);
+    const scanY = Zn.lerp(20.5, -1.4, smooth01(0, 0.96, m));
+    onMaterializeStep?.({ m, scanY, tiltShift: 0 });
+  }
+  function applyTourAt(rawT) {
+    const sec = Zn.clamp(rawT, 0, 1) * AUTOPLAY_DURATION;
+    if (sec < T_DIVE) {
+      const u2 = sec / T_DIVE;
+      const curveT = Zn.clamp(1 - Math.pow(1 - u2, 1.32), 0, 1);
+      divePosCurve.getPoint(curveT, _pos);
+      lookPitch(_pos, Zn.lerp(-1.555, 0.02, smooth01(0.38, 0.96, u2)));
+      const stretch = Math.sin(smooth01(0.06, 0.92, u2) * Math.PI);
+      setCameraFov(Zn.lerp(54, 50, u2) + stretch * 20);
+      tiltShift = 0;
+    } else if (sec < T_DIVE + T_LOOK) {
+      const u2 = (sec - T_DIVE) / T_LOOK;
+      lookPitch(SOVEREIGN_POS, Zn.lerp(0.02, 0.42, smooth01(0, 1, u2)));
+      setCameraFov(Zn.lerp(50, 58, smooth01(0, 1, u2)));
+      tiltShift = 0;
+    } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
+      const t2 = sec - T_DIVE - T_LOOK;
+      const settle = smooth01(0.5, T_IGNITE, t2);
+      lookPitch(SOVEREIGN_POS, Zn.lerp(0.42, SOVEREIGN_PITCH, settle));
+      setCameraFov(Zn.lerp(58, 48, settle));
+      tiltShift = 0;
+    } else {
+      const u2 = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
+      const e = u2 * u2 * u2 * (u2 * (u2 * 6 - 15) + 10);
+      risePosCurve.getPoint(e, _pos);
+      _look.lerpVectors(SOVEREIGN_TARGET, OVERVIEW_TARGET, smooth01(0, 0.7, e));
+      camera.position.copy(_pos);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(_look);
+      focusPoint.copy(_look);
+      setCameraFov(Zn.lerp(48, CINEMA_FOV, smooth01(0.15, 1, e)));
+      tiltShift = smooth01(0.55, 1, e);
+    }
+    emitTourProgress(Zn.clamp(rawT, 0, 1));
   }
   const activePointers = /* @__PURE__ */ new Map();
   let lastPinchDist = null;
@@ -15536,7 +15510,7 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   window.addEventListener("keydown", onKeyDown);
   function setLoadingProgress(p01) {
     setStage("loading");
-    applyOverviewPose(Zn.clamp(p01, 0, 1));
+    applyStairwellPose((1 - Zn.clamp(p01, 0, 1)) * 1.4);
   }
   function startMaterialize() {
     reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -16437,17 +16411,13 @@ var smooth013 = (e0, e1, v) => {
 };
 var nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 function lightingForTourProgress(p2) {
+  const dip = smooth013(0.24, 0.34, p2) * (1 - smooth013(0.38, 0.56, p2));
   return {
-    ambient: 0.15 + 0.85 * smooth013(0.02, 0.3, p2),
-    lamps: [
-      smooth013(0.1, 0.34, p2),
-      smooth013(0.2, 0.44, p2),
-      smooth013(0.3, 0.54, p2),
-      smooth013(0.4, 0.64, p2)
-    ],
-    corona: smooth013(0.44, 0.68, p2),
-    pools: smooth013(0.14, 0.6, p2),
-    painting: smooth013(0.7, 0.94, p2)
+    ambient: Math.max(0.3, 0.6 + 0.4 * smooth013(0.4, 0.62, p2) - 0.3 * dip),
+    lamps: [0, 1, 2, 3].map((i) => smooth013(0.38 + i * 0.038, 0.43 + i * 0.038, p2)),
+    corona: smooth013(0.52, 0.59, p2),
+    pools: smooth013(0.42, 0.56, p2),
+    painting: smooth013(0.56, 0.63, p2)
   };
 }
 function exhibitDioramaPose(id2) {
@@ -16493,7 +16463,7 @@ async function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = Je;
   renderer.toneMapping = et;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 0.9;
   renderer.localClippingEnabled = true;
   const scene = new rc();
   const camera = new Js(24, window.innerWidth / window.innerHeight, 1, 380);
@@ -16555,6 +16525,7 @@ async function init() {
     lighting.setMaterializeProgress(1);
     lighting.setIntroVisuals(FULLY_LIT);
     postfx.setBloomBoost(0);
+    postfx.setTiltShift(1);
   }
   cameraRig = createCameraController(camera, canvas, collider, {
     onMaterializeStep({ m, scanY }) {
@@ -16567,10 +16538,12 @@ async function init() {
       lighting.setIntroVisuals(lights);
       lighting.setMaterializeProgress(1);
       lastTourLighting = lights;
-      postfx.setBloomBoost(0.08 * smooth013(0.08, 0.5, info.progress));
+      postfx.setTiltShift(info.tiltShift ?? 1);
+      postfx.setBloomBoost(0.08 * smooth013(0.36, 0.6, info.progress) * (1 - smooth013(0.7, 1, info.progress)));
     },
     onStageChange(stage) {
       ui2?.setStage(stage);
+      if (stage === "loading" || stage === "materialize") postfx.setTiltShift(0);
       if (stage === "loading") {
         renderer.clippingPlanes = [];
         solidWorldGroup.visible = false;
@@ -16886,7 +16859,7 @@ async function init() {
     const floorHits = raycaster.intersectObjects(floorMeshes, true);
     for (let i = 0; i < floorHits.length; i += 1) {
       const h = floorHits[i];
-      if (!h.object || h.object.name === "floorMirror") continue;
+      if (!h.object || h.object.name === "floorMirror" || h.object.name === "outdoorGround") continue;
       if (!h.face || h.face.normal.y < 0.5) continue;
       heroine?.walkTo(h.point.x, h.point.z);
       return;

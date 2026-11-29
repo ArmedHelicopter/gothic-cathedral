@@ -542,7 +542,7 @@ export function createGothicShellComponent(mats) {
   }
 
   function updateFades(camera, dt, focusTarget) {
-    const damp = 1 - Math.exp(-Math.max(dt, 0.0001) * 6.0);
+    const damp = 1 - Math.exp(-Math.max(dt, 0.0001) * 10.0);
     const camHigh = camera.position.y > 13.0;
 
     // Camera -> focus axis for the occlusion test
@@ -563,13 +563,11 @@ export function createGothicShellComponent(mats) {
       let targetOpacity = 1.0;
       if (w.isGable) {
         // Gables: fade whenever the camera is on their outside (they are huge occluders)
-        if (facing > 0.15 && camHigh) targetOpacity = 0.06;
-        else if (facing > 0.62) targetOpacity = 0.06;
-      } else {
-        const threshold = 0.12;
-        if (facing > threshold) {
-          targetOpacity = THREE.MathUtils.mapLinear(facing, threshold, 0.85, 1.0, 0.06);
-        }
+        if (facing > 0.15 && camHigh) targetOpacity = 0.0;
+        else if (facing > 0.62) targetOpacity = 0.0;
+      } else if (facing > 0.18) {
+        // Crisp dollhouse cut: near-side walls are removed outright, never left as ghosts
+        targetOpacity = 0.0;
       }
       // Occlusion test: the segment's bounding sphere crosses the camera->focus ray
       // before the focus target — it blocks the view of what we're looking at.
@@ -580,16 +578,15 @@ export function createGothicShellComponent(mats) {
           _ocLat.copy(_ocAxis).multiplyScalar(axial);
           _ocLat.subVectors(_ocS, _ocLat);
           const lateral = _ocLat.length();
-          if (lateral < w.radius + 6.5) targetOpacity = Math.min(targetOpacity, 0.06);
+          if (lateral < w.radius + 6.5) targetOpacity = 0.0;
         }
       }
-      const clamped = THREE.MathUtils.clamp(targetOpacity, 0.06, 1.0);
+      const clamped = THREE.MathUtils.clamp(targetOpacity, 0.0, 1.0);
       w.opacity += (clamped - w.opacity) * damp;
       w.mat.opacity = w.opacity;
       // ShaderMaterials (e.g. window sun backing) ignore .opacity; drive their uniform instead
       if (w.mat.uniforms && w.mat.uniforms.uOpacity) w.mat.uniforms.uOpacity.value = w.opacity;
-      // Floor is 0.06, so hide just above it or the mesh never actually disappears
-      w.mesh.visible = w.opacity > 0.075;
+      w.mesh.visible = w.opacity > 0.04;
       w.mat.depthWrite = w.opacity > 0.55;
     }
   }

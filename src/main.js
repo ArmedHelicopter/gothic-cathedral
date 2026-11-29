@@ -28,19 +28,16 @@ const smooth01 = (e0, e1, v) => {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-// Tour beat for cathedral lighting: chandeliers ignite near->far, painting beam late in the tour
+// Intro beats (9.3 s): dive 0-0.26, look-up 0.26-0.37, ignite 0.37-0.63, rise 0.63-1.
+// Dim during the dive, chandeliers ignite near->far, painting beam lands as the camera settles.
 function lightingForTourProgress(p) {
+  const dip = smooth01(0.24, 0.34, p) * (1 - smooth01(0.38, 0.56, p));
   return {
-    ambient: 0.15 + 0.85 * smooth01(0.02, 0.30, p),
-    lamps: [
-      smooth01(0.10, 0.34, p),
-      smooth01(0.20, 0.44, p),
-      smooth01(0.30, 0.54, p),
-      smooth01(0.40, 0.64, p),
-    ],
-    corona: smooth01(0.44, 0.68, p),
-    pools: smooth01(0.14, 0.60, p),
-    painting: smooth01(0.70, 0.94, p),
+    ambient: Math.max(0.3, 0.6 + 0.4 * smooth01(0.40, 0.62, p) - 0.3 * dip),
+    lamps: [0, 1, 2, 3].map((i) => smooth01(0.38 + i * 0.038, 0.43 + i * 0.038, p)),
+    corona: smooth01(0.52, 0.59, p),
+    pools: smooth01(0.42, 0.56, p),
+    painting: smooth01(0.56, 0.63, p),
   };
 }
 
@@ -90,7 +87,7 @@ async function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.04;
+  renderer.toneMappingExposure = 0.9;
   renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
@@ -166,6 +163,7 @@ async function init() {
     lighting.setMaterializeProgress(1.0);
     lighting.setIntroVisuals(FULLY_LIT);
     postfx.setBloomBoost(0.0);
+    postfx.setTiltShift(1);
   }
 
   cameraRig = createCameraController(camera, canvas, collider, {
@@ -180,10 +178,12 @@ async function init() {
       lighting.setIntroVisuals(lights);
       lighting.setMaterializeProgress(1.0);
       lastTourLighting = lights;
-      postfx.setBloomBoost(0.08 * smooth01(0.08, 0.5, info.progress));
+      postfx.setTiltShift(info.tiltShift ?? 1);
+      postfx.setBloomBoost(0.08 * smooth01(0.36, 0.6, info.progress) * (1 - smooth01(0.7, 1.0, info.progress)));
     },
     onStageChange(stage) {
       ui?.setStage(stage);
+      if (stage === 'loading' || stage === 'materialize') postfx.setTiltShift(0);
       if (stage === 'loading') {
         renderer.clippingPlanes = [];
         solidWorldGroup.visible = false;
@@ -525,7 +525,7 @@ async function init() {
     const floorHits = raycaster.intersectObjects(floorMeshes, true);
     for (let i = 0; i < floorHits.length; i += 1) {
       const h = floorHits[i];
-      if (!h.object || h.object.name === 'floorMirror') continue;
+      if (!h.object || h.object.name === 'floorMirror' || h.object.name === 'outdoorGround') continue;
       if (!h.face || h.face.normal.y < 0.5) continue;
       heroine?.walkTo(h.point.x, h.point.z);
       return;

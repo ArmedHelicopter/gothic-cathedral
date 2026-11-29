@@ -8,9 +8,25 @@ function smooth01(a, b, v) {
 export function createLightingComponent(scene, renderer, mats) {
   const group = new THREE.Group();
   group.name = 'lighting';
-  const BASE_FOG_DENSITY = 0.0032;
-  scene.background = new THREE.Color('#0A1230');
-  scene.fog = new THREE.FogExp2('#0B1430', BASE_FOG_DENSITY);
+  const BASE_FOG_DENSITY = 0.0022;
+  // Sunlit HD-2D backdrop (homepage look): soft blue zenith fading to warm cream haze
+  {
+    const bg = document.createElement('canvas');
+    bg.width = 4;
+    bg.height = 256;
+    const g = bg.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, '#9DBEDF');
+    grad.addColorStop(0.45, '#D8DFE2');
+    grad.addColorStop(0.78, '#F1E2C6');
+    grad.addColorStop(1.0, '#EAD7B4');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 4, 256);
+    const bgTex = new THREE.CanvasTexture(bg);
+    bgTex.colorSpace = THREE.SRGBColorSpace;
+    scene.background = bgTex;
+  }
+  scene.fog = new THREE.FogExp2('#EEDFC4', BASE_FOG_DENSITY);
 
   let keyLight;
   let hemiLight;
@@ -37,8 +53,8 @@ export function createLightingComponent(scene, renderer, mats) {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uHorizon: { value: new THREE.Color('#1A2A5A') },
-        uZenith: { value: new THREE.Color('#0A1230') },
+        uHorizon: { value: new THREE.Color('#F2DDB8') },
+        uZenith: { value: new THREE.Color('#8FB4DA') },
         uWarm: { value: new THREE.Color('#C9A961') },
       },
       vertexShader: `
@@ -57,7 +73,7 @@ export function createLightingComponent(scene, renderer, mats) {
           float h = smoothstep(-0.15, 0.85, vDirection.y);
           vec3 color = mix(uHorizon, uZenith, h);
           float warm = pow(max(0.0001, dot(normalize(vDirection), normalize(vec3(-0.3, 0.25, -0.8)))), 18.0);
-          color += uWarm * warm * 0.12;
+          color += uWarm * warm * 0.35;
           gl_FragColor = vec4(color, 1.0);
         }
       `,
@@ -66,7 +82,7 @@ export function createLightingComponent(scene, renderer, mats) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = pmrem.fromScene(envScene, 0.06, 0.1, 100);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.34;
+    scene.environmentIntensity = 0.38;
     envMat.dispose();
     pmrem.dispose();
   }
@@ -110,25 +126,26 @@ export function createLightingComponent(scene, renderer, mats) {
   }
 
   function buildLightsAndRays() {
-    keyLight = new THREE.DirectionalLight('#C2CDDF', 1.6);
-    keyLight.position.set(24, 18.5, 4.5);
-    keyLight.target.position.set(-4, 2.5, -2);
+    // Warm afternoon sun raking in from the high oblique side (homepage key light)
+    keyLight = new THREE.DirectionalLight('#FFD39A', 3.6);
+    keyLight.position.set(34, 42, 22);
+    keyLight.target.position.set(0, 0, 1);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 76;
-    keyLight.shadow.camera.left = -32;
-    keyLight.shadow.camera.right = 32;
-    keyLight.shadow.camera.top = 28;
-    keyLight.shadow.camera.bottom = -28;
+    keyLight.shadow.camera.far = 130;
+    keyLight.shadow.camera.left = -38;
+    keyLight.shadow.camera.right = 38;
+    keyLight.shadow.camera.top = 38;
+    keyLight.shadow.camera.bottom = -38;
     keyLight.shadow.bias = -0.00045;
     keyLight.shadow.normalBias = 0.036;
     keyLight.shadow.radius = 2.2;
-    keyLight.userData.baseIntensity = 1.6;
+    keyLight.userData.baseIntensity = 3.6;
     group.add(keyLight, keyLight.target);
 
-    hemiLight = new THREE.HemisphereLight('#7F8798', '#0B1430', 0.62);
-    hemiLight.userData.baseIntensity = 0.62;
+    hemiLight = new THREE.HemisphereLight('#C9DAF0', '#6E5C48', 0.55);
+    hemiLight.userData.baseIntensity = 0.55;
     group.add(hemiLight);
 
     paintingSpot = new THREE.SpotLight('#FFE0A3', 165, 38, 0.21, 0.56, 1.12);
@@ -204,8 +221,8 @@ export function createLightingComponent(scene, renderer, mats) {
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       uniforms: {
-        uColor: { value: new THREE.Color('#416EAD') },
-        uCoreColor: { value: new THREE.Color('#9BBCE5') },
+        uColor: { value: new THREE.Color('#E8B86A') },
+        uCoreColor: { value: new THREE.Color('#FFF0D2') },
         uOpacity: { value: 0.13 },
         uCamPos: { value: new THREE.Vector3() },
       },
@@ -252,7 +269,7 @@ export function createLightingComponent(scene, renderer, mats) {
       }
     }
 
-    navyDust = makeDustSystem(72, '#91A9D4', 0.095, 0.32, 1.7, (i) => {
+    navyDust = makeDustSystem(72, '#FFE9C4', 0.095, 0.30, 1.7, (i) => {
       const a = i * 2.39996;
       return [Math.sin(a) * (2 + (i % 7)), 1.2 + (i % 13) * 1.1, 22 - (i % 47)];
     });
