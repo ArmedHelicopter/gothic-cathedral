@@ -90,9 +90,9 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomStrength: { value: 0.11 },
       uBloomBoost: { value: 0 },
       uBloomTint: { value: new THREE.Vector3(1.0, 0.99, 0.96) },
-      uVignetteTint: { value: new THREE.Vector3(0.93, 0.86, 0.74) },
+      uVignetteTint: { value: new THREE.Vector3(0.015, 0.035, 0.11) },
       uTiltShift: { value: 1.0 },
-      uFocusBand: { value: new THREE.Vector2(0.20, 0.84) },
+      uFocusBand: { value: new THREE.Vector2(0.30, 0.78) },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -123,7 +123,7 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
         // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
         float dy = max(0.0, uFocusBand.x - vUv.y) * 1.45 + max(0.0, vUv.y - uFocusBand.y) * 1.55;
         float coc = smoothstep(0.0, 0.24, dy);
-        vec3 col = mix(sharp, blurCol, coc * 0.45 * uTiltShift);
+        vec3 col = mix(sharp, blurCol, coc * 0.72 * uTiltShift);
 
         // Highlight bloom in linear HDR space (existing cathedral look)
         vec3 hi = clamp(blurCol - vec3(uBloomThreshold), vec3(0.0), vec3(14.0));
@@ -131,7 +131,7 @@ export function createCathedralPostFX(renderer, width, height, dpr = 1) {
 
         float rDist = length((vUv - 0.5) * vec2(1.16, 1.0));
         float vig = smoothstep(0.52, 1.02, rDist);
-        col = mix(col, mix(col * 0.9, uVignetteTint, 0.45), vig * 0.30);
+        col = mix(col, mix(col * 0.48, uVignetteTint, 0.36), vig * 0.42);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

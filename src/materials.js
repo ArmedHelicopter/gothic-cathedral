@@ -173,9 +173,9 @@ export function createCathedralMaterials(textures) {
   });
 
   mats.lancetGlassMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#4F7FC2'),
-    emissive: new THREE.Color('#3A69AE'),
-    emissiveIntensity: 0.85,
+    color: new THREE.Color('#12306E'),
+    emissive: new THREE.Color('#12306E'),
+    emissiveIntensity: 1.25,
     roughness: 0.28,
     metalness: 0.04,
     side: THREE.DoubleSide,
@@ -189,9 +189,9 @@ export function createCathedralMaterials(textures) {
     side: THREE.DoubleSide,
   });
   mats.roseGlassMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#4F7FC2'),
-    emissive: new THREE.Color('#3A69AE'),
-    emissiveIntensity: 1.0,
+    color: new THREE.Color('#12306E'),
+    emissive: new THREE.Color('#12306E'),
+    emissiveIntensity: 1.45,
     roughness: 0.26,
     metalness: 0.04,
     side: THREE.DoubleSide,
@@ -209,11 +209,10 @@ export function createCathedralMaterials(textures) {
       varying vec2 vUv;
       void main() {
         float y = clamp(vUv.y, 0.0, 1.0);
-        // Daylight seen through the glass: warm cream horizon to soft blue
-        vec3 horizon = vec3(0.98, 0.88, 0.70);
-        vec3 zenith = vec3(0.60, 0.76, 0.94);
+        vec3 horizon = vec3(0.10, 0.16, 0.35);
+        vec3 zenith = vec3(0.025, 0.045, 0.14);
         vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.92, y));
-        gl_FragColor = vec4(sky, clamp(uOpacity, 0.0, 1.0));
+        gl_FragColor = vec4(sky * 1.3, clamp(uOpacity, 0.0, 1.0));
       }
     `,
   });

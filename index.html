@@ -11074,7 +11074,7 @@ function createCathedralTextures(renderer) {
     for (let y2 = 0; y2 < cells; y2 += 1) {
       for (let x = 0; x < cells; x += 1) {
         const white = (x + y2) % 2 === 0;
-        ctx.fillStyle = white ? "#F1E8D8" : "#5B6A86";
+        ctx.fillStyle = white ? "#ECE9E3" : "#111316";
         ctx.fillRect(x * cell, y2 * cell, cell, cell);
         ctx.save();
         ctx.beginPath();
@@ -11989,9 +11989,9 @@ function createCathedralMaterials(textures) {
     `
   });
   mats.lancetGlassMat = new pd({
-    color: new Kr("#4F7FC2"),
-    emissive: new Kr("#3A69AE"),
-    emissiveIntensity: 0.85,
+    color: new Kr("#12306E"),
+    emissive: new Kr("#12306E"),
+    emissiveIntensity: 1.25,
     roughness: 0.28,
     metalness: 0.04,
     side: p
@@ -12005,9 +12005,9 @@ function createCathedralMaterials(textures) {
     side: p
   });
   mats.roseGlassMat = new pd({
-    color: new Kr("#4F7FC2"),
-    emissive: new Kr("#3A69AE"),
-    emissiveIntensity: 1,
+    color: new Kr("#12306E"),
+    emissive: new Kr("#12306E"),
+    emissiveIntensity: 1.45,
     roughness: 0.26,
     metalness: 0.04,
     side: p
@@ -12025,11 +12025,10 @@ function createCathedralMaterials(textures) {
       varying vec2 vUv;
       void main() {
         float y = clamp(vUv.y, 0.0, 1.0);
-        // Daylight seen through the glass: warm cream horizon to soft blue
-        vec3 horizon = vec3(0.98, 0.88, 0.70);
-        vec3 zenith = vec3(0.60, 0.76, 0.94);
+        vec3 horizon = vec3(0.10, 0.16, 0.35);
+        vec3 zenith = vec3(0.025, 0.045, 0.14);
         vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.92, y));
-        gl_FragColor = vec4(sky, clamp(uOpacity, 0.0, 1.0));
+        gl_FragColor = vec4(sky * 1.3, clamp(uOpacity, 0.0, 1.0));
       }
     `
   });
@@ -12719,7 +12718,7 @@ function createFoundationComponent(mats) {
   const wireSourceGeos = [];
   const lawn = new Bs(
     new du(160, 64),
-    new pd({ color: "#9DB27A", roughness: 0.96, metalness: 0 })
+    new pd({ color: "#141D30", roughness: 0.96, metalness: 0 })
   );
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, -0.06, 1.2);
@@ -12728,7 +12727,7 @@ function createFoundationComponent(mats) {
   floorGroup.add(lawn);
   const plaza = new Bs(
     new ha(44, 78),
-    new pd({ color: "#E6D9BF", roughness: 0.9, metalness: 0 })
+    new pd({ color: "#2A3349", roughness: 0.9, metalness: 0 })
   );
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(0, -0.03, 4);
@@ -12991,7 +12990,7 @@ function createFoundationComponent(mats) {
     mirrorGeo.dispose();
     naveFloorGeo.dispose();
   }
-  return { group, wireframeMesh, update, updateReflection, dispose };
+  return { group, mezzGroup, wireframeMesh, update, updateReflection, dispose };
 }
 
 // src/gothicShell.js
@@ -14537,24 +14536,9 @@ function smooth012(a, b, v) {
 function createLightingComponent(scene, renderer, mats) {
   const group = new jl();
   group.name = "lighting";
-  const BASE_FOG_DENSITY = 22e-4;
-  {
-    const bg = document.createElement("canvas");
-    bg.width = 4;
-    bg.height = 256;
-    const g2 = bg.getContext("2d");
-    const grad = g2.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, "#9DBEDF");
-    grad.addColorStop(0.45, "#D8DFE2");
-    grad.addColorStop(0.78, "#F1E2C6");
-    grad.addColorStop(1, "#EAD7B4");
-    g2.fillStyle = grad;
-    g2.fillRect(0, 0, 4, 256);
-    const bgTex = new Vh(bg);
-    bgTex.colorSpace = Je;
-    scene.background = bgTex;
-  }
-  scene.fog = new nc("#EEDFC4", BASE_FOG_DENSITY);
+  const BASE_FOG_DENSITY = 32e-4;
+  scene.background = new Kr("#0A1230");
+  scene.fog = new nc("#0B1430", BASE_FOG_DENSITY);
   let keyLight;
   let hemiLight;
   let paintingSpot;
@@ -14579,8 +14563,8 @@ function createLightingComponent(scene, renderer, mats) {
       side: d,
       depthWrite: false,
       uniforms: {
-        uHorizon: { value: new Kr("#F2DDB8") },
-        uZenith: { value: new Kr("#8FB4DA") },
+        uHorizon: { value: new Kr("#1A2A5A") },
+        uZenith: { value: new Kr("#0A1230") },
         uWarm: { value: new Kr("#C9A961") }
       },
       vertexShader: `
@@ -14599,7 +14583,7 @@ function createLightingComponent(scene, renderer, mats) {
           float h = smoothstep(-0.15, 0.85, vDirection.y);
           vec3 color = mix(uHorizon, uZenith, h);
           float warm = pow(max(0.0001, dot(normalize(vDirection), normalize(vec3(-0.3, 0.25, -0.8)))), 18.0);
-          color += uWarm * warm * 0.35;
+          color += uWarm * warm * 0.12;
           gl_FragColor = vec4(color, 1.0);
         }
       `
@@ -14608,7 +14592,7 @@ function createLightingComponent(scene, renderer, mats) {
     const pmrem = new Na(renderer);
     const envRT = pmrem.fromScene(envScene, 0.06, 0.1, 100);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.38;
+    scene.environmentIntensity = 0.34;
     envMat.dispose();
     pmrem.dispose();
   }
@@ -14649,24 +14633,24 @@ function createLightingComponent(scene, renderer, mats) {
     group.add(mesh);
   }
   function buildLightsAndRays() {
-    keyLight = new mp("#FFD39A", 3.6);
-    keyLight.position.set(34, 42, 22);
-    keyLight.target.position.set(0, 0, 1);
+    keyLight = new mp("#C2CDDF", 1.6);
+    keyLight.position.set(24, 18.5, 4.5);
+    keyLight.target.position.set(-4, 2.5, -2);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 130;
-    keyLight.shadow.camera.left = -38;
-    keyLight.shadow.camera.right = 38;
-    keyLight.shadow.camera.top = 38;
-    keyLight.shadow.camera.bottom = -38;
+    keyLight.shadow.camera.far = 76;
+    keyLight.shadow.camera.left = -32;
+    keyLight.shadow.camera.right = 32;
+    keyLight.shadow.camera.top = 28;
+    keyLight.shadow.camera.bottom = -28;
     keyLight.shadow.bias = -45e-5;
     keyLight.shadow.normalBias = 0.036;
     keyLight.shadow.radius = 2.2;
-    keyLight.userData.baseIntensity = 3.6;
+    keyLight.userData.baseIntensity = 1.6;
     group.add(keyLight, keyLight.target);
-    hemiLight = new ep("#C9DAF0", "#6E5C48", 0.55);
-    hemiLight.userData.baseIntensity = 0.55;
+    hemiLight = new ep("#7F8798", "#0B1430", 0.62);
+    hemiLight.userData.baseIntensity = 0.62;
     group.add(hemiLight);
     paintingSpot = new op("#FFE0A3", 165, 38, 0.21, 0.56, 1.12);
     paintingSpot.position.set(0, 23, -17.2);
@@ -14737,8 +14721,8 @@ function createLightingComponent(scene, renderer, mats) {
       side: p,
       blending: g,
       uniforms: {
-        uColor: { value: new Kr("#E8B86A") },
-        uCoreColor: { value: new Kr("#FFF0D2") },
+        uColor: { value: new Kr("#416EAD") },
+        uCoreColor: { value: new Kr("#9BBCE5") },
         uOpacity: { value: 0.13 },
         uCamPos: { value: new Ci() }
       },
@@ -14784,7 +14768,7 @@ function createLightingComponent(scene, renderer, mats) {
         );
       }
     }
-    navyDust = makeDustSystem(72, "#FFE9C4", 0.095, 0.3, 1.7, (i) => {
+    navyDust = makeDustSystem(72, "#91A9D4", 0.095, 0.32, 1.7, (i) => {
       const a = i * 2.39996;
       return [Math.sin(a) * (2 + i % 7), 1.2 + i % 13 * 1.1, 22 - i % 47];
     });
@@ -14968,9 +14952,9 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
       uBloomStrength: { value: 0.11 },
       uBloomBoost: { value: 0 },
       uBloomTint: { value: new Ci(1, 0.99, 0.96) },
-      uVignetteTint: { value: new Ci(0.93, 0.86, 0.74) },
+      uVignetteTint: { value: new Ci(0.015, 0.035, 0.11) },
       uTiltShift: { value: 1 },
-      uFocusBand: { value: new Jn(0.2, 0.84) }
+      uFocusBand: { value: new Jn(0.3, 0.78) }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -15001,7 +14985,7 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
         // Miniature tilt-shift: crisp diorama focal band, soft foreground + top-of-frame
         float dy = max(0.0, uFocusBand.x - vUv.y) * 1.45 + max(0.0, vUv.y - uFocusBand.y) * 1.55;
         float coc = smoothstep(0.0, 0.24, dy);
-        vec3 col = mix(sharp, blurCol, coc * 0.45 * uTiltShift);
+        vec3 col = mix(sharp, blurCol, coc * 0.72 * uTiltShift);
 
         // Highlight bloom in linear HDR space (existing cathedral look)
         vec3 hi = clamp(blurCol - vec3(uBloomThreshold), vec3(0.0), vec3(14.0));
@@ -15009,7 +14993,7 @@ function createCathedralPostFX(renderer, width, height, dpr = 1) {
 
         float rDist = length((vUv - 0.5) * vec2(1.16, 1.0));
         float vig = smoothstep(0.52, 1.02, rDist);
-        col = mix(col, mix(col * 0.9, uVignetteTint, 0.45), vig * 0.30);
+        col = mix(col, mix(col * 0.48, uVignetteTint, 0.36), vig * 0.42);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -15274,6 +15258,21 @@ function createInteriorCollider() {
 var OVERVIEW_TARGET = new Ci(0, 6.5, 1);
 var OVERVIEW_POS = new Ci(80.4, 140.9, 68.5).sub(OVERVIEW_TARGET).multiplyScalar(0.56).add(OVERVIEW_TARGET);
 var CINEMA_FOV = 24;
+var FOLLOW_RADIUS = 32;
+var FOLLOW_PHI = 1.117;
+var FOLLOW_THETA = 0;
+var FOLLOW_PHI_MIN = 1;
+var FOLLOW_PHI_MAX = 1.24;
+var FOLLOW_THETA_SPAN = 0.6;
+var FOLLOW_R_MIN = 14;
+var FOLLOW_R_MAX = 46;
+var FOLLOW_EYE_Y = 1.3;
+var FOLLOW_LEAD_Y = 0.8;
+var FOLLOW_LEAD_Z = 3;
+var HEROINE_START = new Ci(0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, 6 - FOLLOW_LEAD_Z);
+var FOLLOW_START_POS = new Ci().setFromSpherical(
+  new gm(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA)
+).add(HEROINE_START);
 var PHI_MIN = 0.489;
 var PHI_MAX = 1.186;
 var RADIUS_MIN = 10;
@@ -15298,7 +15297,7 @@ var TOUR_STOPS = [
   { id: "dive", index: 0, label: "\u5E8F \xB7 \u87BA\u65CB\u9636\u68AF\u4FEF\u51B2", tStart: 0 },
   { id: "chandeliers", index: 1, label: "\u4EF0\u671B \xB7 \u9EC4\u94DC\u540A\u706F", tStart: B_LOOK },
   { id: "ignite", index: 2, label: "\u70B9\u706F \xB7 \u672A\u7ADF\u4E4B\u4F5C", tStart: B_IGNITE },
-  { id: "overview", index: -1, label: "\u5168\u666F\u4FEF\u77B0 \xB7 \u5256\u5207\u6C99\u76D8", tStart: B_RISE }
+  { id: "follow", index: -1, label: "\u5BFC\u89C8\u5C11\u5973 \xB7 \u70B9\u51FB\u5730\u9762\u524D\u5F80", tStart: B_RISE }
 ];
 function createCameraController(camera, domElement, _collider, { onMaterializeStep, onTourStep, onStageChange }) {
   let stage = "loading";
@@ -15320,9 +15319,9 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   ]);
   const risePosCurve = new Jh([
     SOVEREIGN_POS.clone(),
-    new Ci(1.5, 5.5, 18),
-    new Ci(14, 30, 34),
-    OVERVIEW_POS.clone()
+    new Ci(0, 4.5, 17),
+    new Ci(0, 12.5, 25.5),
+    FOLLOW_START_POS.clone()
   ], false, "centripetal", 0.5);
   function getStopForProgress(rawT) {
     let current = TOUR_STOPS[0];
@@ -15336,12 +15335,27 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   const focusPoint = OVERVIEW_TARGET.clone();
   const spherical = new gm();
   const desiredSpherical = new gm();
+  let followMode = true;
+  const followTarget = HEROINE_START.clone();
+  const limits = () => followMode ? { pMin: FOLLOW_PHI_MIN, pMax: FOLLOW_PHI_MAX, rMin: FOLLOW_R_MIN, rMax: FOLLOW_R_MAX } : { pMin: PHI_MIN, pMax: PHI_MAX, rMin: RADIUS_MIN, rMax: RADIUS_MAX };
+  function clampDesired() {
+    const L2 = limits();
+    desiredSpherical.phi = Zn.clamp(desiredSpherical.phi, L2.pMin, L2.pMax);
+    desiredSpherical.radius = Zn.clamp(desiredSpherical.radius, L2.rMin, L2.rMax);
+    if (followMode) {
+      desiredSpherical.theta = Zn.clamp(
+        desiredSpherical.theta,
+        FOLLOW_THETA - FOLLOW_THETA_SPAN,
+        FOLLOW_THETA + FOLLOW_THETA_SPAN
+      );
+    }
+  }
   function syncSphericalFromPos(posVec, tgtVec) {
     const offset = _pos.copy(posVec).sub(tgtVec);
     spherical.setFromVector3(offset);
-    spherical.phi = Zn.clamp(spherical.phi, PHI_MIN, PHI_MAX);
-    spherical.radius = Zn.clamp(spherical.radius, RADIUS_MIN, RADIUS_MAX);
     desiredSpherical.copy(spherical);
+    clampDesired();
+    spherical.copy(desiredSpherical);
   }
   syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
   let tweenActive = false;
@@ -15350,6 +15364,13 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   const tweenEndPos = new Ci();
   const tweenStartTarget = new Ci();
   const tweenEndTarget = new Ci();
+  const FOLLOW_NEAR_K = 0.35;
+  function setCameraNear(next) {
+    if (Math.abs(camera.near - next) > 0.05) {
+      camera.near = next;
+      camera.updateProjectionMatrix();
+    }
+  }
   function setCameraFov(nextFov) {
     if (Math.abs(camera.fov - nextFov) > 0.04) {
       camera.fov = nextFov;
@@ -15402,29 +15423,33 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       lookPitch(_pos, Zn.lerp(-1.555, 0.02, smooth01(0.38, 0.96, u2)));
       const stretch = Math.sin(smooth01(0.06, 0.92, u2) * Math.PI);
       setCameraFov(Zn.lerp(54, 50, u2) + stretch * 20);
+      setCameraNear(0.1);
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK) {
       const u2 = (sec - T_DIVE) / T_LOOK;
       lookPitch(SOVEREIGN_POS, Zn.lerp(0.02, 0.42, smooth01(0, 1, u2)));
       setCameraFov(Zn.lerp(50, 58, smooth01(0, 1, u2)));
+      setCameraNear(0.1);
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
       const t2 = sec - T_DIVE - T_LOOK;
       const settle = smooth01(0.5, T_IGNITE, t2);
       lookPitch(SOVEREIGN_POS, Zn.lerp(0.42, SOVEREIGN_PITCH, settle));
       setCameraFov(Zn.lerp(58, 48, settle));
+      setCameraNear(0.1);
       tiltShift = 0;
     } else {
       const u2 = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
       const e = u2 * u2 * u2 * (u2 * (u2 * 6 - 15) + 10);
       risePosCurve.getPoint(e, _pos);
-      _look.lerpVectors(SOVEREIGN_TARGET, OVERVIEW_TARGET, smooth01(0, 0.7, e));
+      _look.lerpVectors(SOVEREIGN_TARGET, HEROINE_START, smooth01(0, 0.75, e));
       camera.position.copy(_pos);
       camera.up.set(0, 1, 0);
       camera.lookAt(_look);
       focusPoint.copy(_look);
       setCameraFov(Zn.lerp(48, CINEMA_FOV, smooth01(0.15, 1, e)));
       tiltShift = smooth01(0.55, 1, e);
+      setCameraNear(Zn.lerp(0.1, FOLLOW_RADIUS * FOLLOW_NEAR_K, smooth01(0.45, 1, e)));
     }
     emitTourProgress(Zn.clamp(rawT, 0, 1));
   }
@@ -15467,11 +15492,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist !== null) {
         const delta = lastPinchDist - dist;
-        desiredSpherical.radius = Zn.clamp(
-          desiredSpherical.radius + delta * 0.09,
-          RADIUS_MIN,
-          RADIUS_MAX
-        );
+        desiredSpherical.radius += delta * 0.09;
+        clampDesired();
       }
       lastPinchDist = dist;
       tweenActive = false;
@@ -15484,7 +15506,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       movedDistance += Math.hypot(dx, dy);
       if (Math.abs(dx) + Math.abs(dy) > 1.5) tweenActive = false;
       desiredSpherical.theta -= dx * 52e-4;
-      desiredSpherical.phi = Zn.clamp(desiredSpherical.phi - dy * 45e-4, PHI_MIN, PHI_MAX);
+      desiredSpherical.phi -= dy * 45e-4;
+      clampDesired();
     }
   }
   function onPointerUp(e) {
@@ -15586,22 +15609,43 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   function enterExplore(snap = false) {
     stage = "explore";
     tourPaused = false;
-    tweenActive = false;
     setCameraFov(CINEMA_FOV);
-    if (snap) {
-      target.copy(OVERVIEW_TARGET);
-      desiredTarget.copy(OVERVIEW_TARGET);
-      focusPoint.copy(OVERVIEW_TARGET);
-      camera.position.copy(OVERVIEW_POS);
-      syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(target);
-    } else {
-      focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
-    }
+    enterFollow({ snap, resetAngle: true });
     onStageChange?.("explore");
   }
+  function enterFollow({ snap = false, resetAngle = false, radius = null } = {}) {
+    const wasFollowing = followMode;
+    followMode = true;
+    if (resetAngle || !wasFollowing) {
+      desiredSpherical.set(radius ?? FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA);
+    } else if (radius !== null) {
+      desiredSpherical.radius = radius;
+    }
+    clampDesired();
+    if (snap) {
+      tweenActive = false;
+      spherical.copy(desiredSpherical);
+      target.copy(followTarget);
+      desiredTarget.copy(followTarget);
+      focusPoint.copy(followTarget);
+      camera.position.copy(target).add(_pos.setFromSpherical(spherical));
+      camera.up.set(0, 1, 0);
+      camera.lookAt(target);
+      setCameraNear(Math.max(1, spherical.radius * FOLLOW_NEAR_K));
+    } else if (!wasFollowing) {
+      const endPos = new Ci().setFromSpherical(desiredSpherical).add(followTarget);
+      focusPose(endPos.toArray(), followTarget.toArray(), false, CINEMA_FOV);
+      followMode = true;
+    }
+  }
+  function enterOverview() {
+    focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
+  }
+  function setFollowTarget(x, y2, z2) {
+    followTarget.set(x, y2 + FOLLOW_EYE_Y + FOLLOW_LEAD_Y, z2 - FOLLOW_LEAD_Z);
+  }
   function focusPose(camPosArr, camTargetArr, snap = false, fov = CINEMA_FOV) {
+    followMode = false;
     if (stage !== "explore") {
       stage = "explore";
       tourPaused = false;
@@ -15631,11 +15675,8 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
   }
   function zoomBy(deltaY) {
     if (stage !== "explore") return;
-    desiredSpherical.radius = Zn.clamp(
-      desiredSpherical.radius + deltaY * 0.03,
-      RADIUS_MIN,
-      RADIUS_MAX
-    );
+    desiredSpherical.radius += deltaY * 0.03;
+    clampDesired();
     tweenActive = false;
   }
   function getTourState() {
@@ -15689,15 +15730,21 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
       syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
-      if (raw >= 1) tweenActive = false;
+      setCameraNear(1);
+      if (raw >= 1) {
+        tweenActive = false;
+        if (followMode) clampDesired();
+      }
       return;
     }
+    if (followMode) desiredTarget.copy(followTarget);
     const damping = Math.min(1, dt2 * 7.5);
     spherical.theta += (desiredSpherical.theta - spherical.theta) * damping;
     spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
     spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
     target.lerp(desiredTarget, damping);
     focusPoint.copy(target);
+    setCameraNear(followMode ? Math.max(1, spherical.radius * FOLLOW_NEAR_K) : 1);
     _offset.setFromSpherical(spherical);
     camera.position.copy(target).add(_offset);
     camera.up.set(0, 1, 0);
@@ -15723,6 +15770,10 @@ function createCameraController(camera, domElement, _collider, { onMaterializeSt
     skipTour,
     interruptTourToExplore,
     enterExplore,
+    enterFollow,
+    enterOverview,
+    setFollowTarget,
+    isFollowing: () => followMode && stage === "explore",
     focusPose,
     zoomBy,
     getTourStops: () => TOUR_STOPS.map(({ id: id2, index, label, tStart }) => ({ id: id2, index, label, tStart })),
@@ -16463,7 +16514,7 @@ async function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = Je;
   renderer.toneMapping = et;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMappingExposure = 1.04;
   renderer.localClippingEnabled = true;
   const scene = new rc();
   const camera = new Js(24, window.innerWidth / window.innerHeight, 1, 380);
@@ -16488,6 +16539,8 @@ async function init() {
   let heroine = null;
   let lastTourLighting = null;
   const _focusTarget = new Ci();
+  const _heroinePos = new Ci();
+  const _worldNormal = new Ci();
   let foundation = null;
   let gothicShell = null;
   let spiralStaircase = null;
@@ -16624,6 +16677,15 @@ async function init() {
     pedestals?.update(dt2, elapsed);
     chandeliers?.update(dt2, elapsed, camera);
     organ?.update(dt2, elapsed);
+    if (heroine) {
+      heroine.getPosition(_heroinePos);
+      cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
+    }
+    const rising = cameraRig.getStage() === "autoplay" && cameraRig.getTourState().stopId === "follow";
+    const southBlocks = (cameraRig.isFollowing() || rising) && camera.position.z > 10.8;
+    if (foundation) foundation.mezzGroup.visible = !southBlocks;
+    if (organ) organ.group.visible = !southBlocks;
+    if (spiralStaircase) spiralStaircase.group.visible = !southBlocks;
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt2, camera, _focusTarget);
     lighting.update(dt2, elapsed, camera);
@@ -16724,7 +16786,7 @@ async function init() {
       run: () => {
         heroine = createHeroine();
         heroine.setCollider(collider);
-        heroine.placeAt(0, 24.5, true);
+        heroine.placeAt(0, 6, true);
         solidWorldGroup.add(heroine.group);
       }
     },
@@ -16781,8 +16843,8 @@ async function init() {
     ui2?.showExhibit(id2);
     const pose = exhibitDioramaPose(id2);
     if (pose) {
-      cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
       heroine?.walkTo(pose.stand[0], pose.stand[2]);
+      cameraRig.enterFollow({ radius: 20 });
     }
   }
   function stepExhibit(dir) {
@@ -16802,7 +16864,7 @@ async function init() {
       pedestals.setActiveExhibit(null, hoveredExhibitId);
       ui2?.setActivePreset(presetKey);
       if (presetKey === "overview") {
-        cameraRig.enterExplore(false);
+        cameraRig.enterOverview();
       }
     },
     onToggleTourPause: () => {
@@ -16860,8 +16922,12 @@ async function init() {
     for (let i = 0; i < floorHits.length; i += 1) {
       const h = floorHits[i];
       if (!h.object || h.object.name === "floorMirror" || h.object.name === "outdoorGround") continue;
-      if (!h.face || h.face.normal.y < 0.5) continue;
+      if (!h.face) continue;
+      _worldNormal.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+      if (_worldNormal.y < 0.5) continue;
+      if (!h.object.visible || !h.object.parent?.visible) continue;
       heroine?.walkTo(h.point.x, h.point.z);
+      cameraRig.enterFollow();
       return;
     }
   });
@@ -16874,6 +16940,8 @@ async function init() {
     cameraRig.startMaterialize();
   }
   window.__CATHEDRAL_DEBUG__ = {
+    scene,
+    camera,
     setLoadingProgress(p01, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? "true" : "false";
       cameraRig.setLoadingProgress(p01);

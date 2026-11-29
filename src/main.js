@@ -87,7 +87,7 @@ async function init() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMappingExposure = 1.04;
   renderer.localClippingEnabled = true;
 
   const scene = new THREE.Scene();
@@ -119,6 +119,8 @@ async function init() {
   let heroine = null;
   let lastTourLighting = null;
   const _focusTarget = new THREE.Vector3();
+  const _heroinePos = new THREE.Vector3();
+  const _worldNormal = new THREE.Vector3();
 
   let foundation = null;
   let gothicShell = null;
@@ -272,6 +274,17 @@ async function init() {
     pedestals?.update(dt, elapsed);
     chandeliers?.update(dt, elapsed, camera);
     organ?.update(dt, elapsed);
+    if (heroine) {
+      heroine.getPosition(_heroinePos);
+      cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
+    }
+    // The organ gallery spans the whole south third (z 10.8-28.5). When the camera is
+    // above and behind it (follow view / intro rise) it would bury the heroine, so lift it out.
+    const rising = cameraRig.getStage() === 'autoplay' && cameraRig.getTourState().stopId === 'follow';
+    const southBlocks = (cameraRig.isFollowing() || rising) && camera.position.z > 10.8;
+    if (foundation) foundation.mezzGroup.visible = !southBlocks;
+    if (organ) organ.group.visible = !southBlocks;
+    if (spiralStaircase) spiralStaircase.group.visible = !southBlocks;
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt, camera, _focusTarget);
     lighting.update(dt, elapsed, camera);
@@ -369,7 +382,7 @@ async function init() {
       run: () => {
         heroine = createHeroine();
         heroine.setCollider(collider);
-        heroine.placeAt(0.0, 24.5, true);
+        heroine.placeAt(0.0, 6.0, true); // in the open nave, in front of the organ gallery deck
         solidWorldGroup.add(heroine.group);
       },
     },
@@ -431,11 +444,11 @@ async function init() {
       return;
     }
     ui?.showExhibit(id);
-    // Diorama close-up: oblique telephoto ease + heroine walks to stand beside the exhibit
+    // HD-2D: the heroine walks over to the exhibit and the follow camera trails her in closer
     const pose = exhibitDioramaPose(id);
     if (pose) {
-      cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
       heroine?.walkTo(pose.stand[0], pose.stand[2]);
+      cameraRig.enterFollow({ radius: 20 });
     }
   }
 
@@ -462,7 +475,7 @@ async function init() {
       pedestals.setActiveExhibit(null, hoveredExhibitId);
       ui?.setActivePreset(presetKey);
       if (presetKey === 'overview') {
-        cameraRig.enterExplore(false);
+        cameraRig.enterOverview();
       }
     },
     onToggleTourPause: () => {
@@ -526,8 +539,14 @@ async function init() {
     for (let i = 0; i < floorHits.length; i += 1) {
       const h = floorHits[i];
       if (!h.object || h.object.name === 'floorMirror' || h.object.name === 'outdoorGround') continue;
-      if (!h.face || h.face.normal.y < 0.5) continue;
+      // face.normal is in the mesh's local space; the nave floor is a rotated plane,
+      // so compare the WORLD normal or every nave click is rejected
+      if (!h.face) continue;
+      _worldNormal.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+      if (_worldNormal.y < 0.5) continue;
+      if (!h.object.visible || !h.object.parent?.visible) continue;
       heroine?.walkTo(h.point.x, h.point.z);
+      cameraRig.enterFollow();
       return;
     }
   });
@@ -544,6 +563,8 @@ async function init() {
   }
 
   window.__CATHEDRAL_DEBUG__ = {
+    scene,
+    camera,
     setLoadingProgress(p01, { hideUi = true } = {}) {
       document.body.dataset.hideUi = hideUi ? 'true' : 'false';
       cameraRig.setLoadingProgress(p01);

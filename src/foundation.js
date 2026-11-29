@@ -12,10 +12,10 @@ export function createFoundationComponent(mats) {
   const wireSourceGeos = [];
 
   // Outdoor setting so the cut-open model sits in a sunlit scene, not a void:
-  // warm cream flagstone plaza on a wide lawn that fades into the haze.
+  // dusk-blue flagstone plaza on dark ground that fades into the night haze.
   const lawn = new THREE.Mesh(
     new THREE.CircleGeometry(160, 64),
-    new THREE.MeshStandardMaterial({ color: '#9DB27A', roughness: 0.96, metalness: 0 })
+    new THREE.MeshStandardMaterial({ color: '#141D30', roughness: 0.96, metalness: 0 })
   );
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.set(0, -0.06, 1.2);
@@ -24,7 +24,7 @@ export function createFoundationComponent(mats) {
   floorGroup.add(lawn);
   const plaza = new THREE.Mesh(
     new THREE.PlaneGeometry(44, 78),
-    new THREE.MeshStandardMaterial({ color: '#E6D9BF', roughness: 0.9, metalness: 0 })
+    new THREE.MeshStandardMaterial({ color: '#2A3349', roughness: 0.9, metalness: 0 })
   );
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(0, -0.03, 4.0);
@@ -287,5 +287,5 @@ export function createFoundationComponent(mats) {
     naveFloorGeo.dispose();
   }
 
-  return { group, wireframeMesh, update, updateReflection, dispose };
+  return { group, mezzGroup, wireframeMesh, update, updateReflection, dispose };
 }

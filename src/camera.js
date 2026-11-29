@@ -18,6 +18,26 @@ const OVERVIEW_POS = new THREE.Vector3(80.4, 140.9, 68.5)
   .add(OVERVIEW_TARGET);
 const CINEMA_FOV = 24;
 
+// HD-2D follow camera: fixed low three-quarter angle behind the heroine, looking north
+// down the nave toward the painting; the dollhouse cut opens the near side.
+const FOLLOW_RADIUS = 32.0;
+// ~26deg elevation (homepage overview is ~25deg). The frustum's top edge then still
+// points downward, so the stellar vault overhead never enters the frame.
+const FOLLOW_PHI = 1.117;
+const FOLLOW_THETA = 0.0; // camera south of the heroine, facing -Z
+const FOLLOW_PHI_MIN = 1.0;
+const FOLLOW_PHI_MAX = 1.24;
+const FOLLOW_THETA_SPAN = 0.6;
+const FOLLOW_R_MIN = 14.0;
+const FOLLOW_R_MAX = 46.0;
+const FOLLOW_EYE_Y = 1.3;
+const FOLLOW_LEAD_Y = 0.8;
+const FOLLOW_LEAD_Z = 3.0;
+const HEROINE_START = new THREE.Vector3(0.0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, 6.0 - FOLLOW_LEAD_Z);
+const FOLLOW_START_POS = new THREE.Vector3().setFromSpherical(
+  new THREE.Spherical(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA)
+).add(HEROINE_START);
+
 const PHI_MIN = 0.489; // 62deg elevation cap
 const PHI_MAX = 1.186; // 22deg elevation floor
 const RADIUS_MIN = 10.0;
@@ -48,7 +68,7 @@ const TOUR_STOPS = [
   { id: 'dive', index: 0, label: '序 · 螺旋阶梯俯冲', tStart: 0 },
   { id: 'chandeliers', index: 1, label: '仰望 · 黄铜吊灯', tStart: B_LOOK },
   { id: 'ignite', index: 2, label: '点灯 · 未竟之作', tStart: B_IGNITE },
-  { id: 'overview', index: -1, label: '全景俯瞰 · 剖切沙盘', tStart: B_RISE },
+  { id: 'follow', index: -1, label: '导览少女 · 点击地面前往', tStart: B_RISE },
 ];
 
 export function createCameraController(
@@ -78,11 +98,12 @@ export function createCameraController(
     new THREE.Vector3(0.0, 2.4, 14.5),
     SOVEREIGN_POS.clone(),
   ]);
+  // Pull back out of first person, up and behind the heroine into the 2.5D follow view
   const risePosCurve = new THREE.CatmullRomCurve3([
     SOVEREIGN_POS.clone(),
-    new THREE.Vector3(1.5, 5.5, 18.0),
-    new THREE.Vector3(14.0, 30.0, 34.0),
-    OVERVIEW_POS.clone(),
+    new THREE.Vector3(0.0, 4.5, 17.0),
+    new THREE.Vector3(0.0, 12.5, 25.5),
+    FOLLOW_START_POS.clone(),
   ], false, 'centripetal', 0.5);
 
   function getStopForProgress(rawT) {
@@ -100,12 +121,28 @@ export function createCameraController(
   const spherical = new THREE.Spherical();
   const desiredSpherical = new THREE.Spherical();
 
+  let followMode = true;
+  const followTarget = HEROINE_START.clone();
+  const limits = () => (followMode
+    ? { pMin: FOLLOW_PHI_MIN, pMax: FOLLOW_PHI_MAX, rMin: FOLLOW_R_MIN, rMax: FOLLOW_R_MAX }
+    : { pMin: PHI_MIN, pMax: PHI_MAX, rMin: RADIUS_MIN, rMax: RADIUS_MAX });
+  function clampDesired() {
+    const L = limits();
+    desiredSpherical.phi = THREE.MathUtils.clamp(desiredSpherical.phi, L.pMin, L.pMax);
+    desiredSpherical.radius = THREE.MathUtils.clamp(desiredSpherical.radius, L.rMin, L.rMax);
+    if (followMode) {
+      desiredSpherical.theta = THREE.MathUtils.clamp(
+        desiredSpherical.theta, FOLLOW_THETA - FOLLOW_THETA_SPAN, FOLLOW_THETA + FOLLOW_THETA_SPAN
+      );
+    }
+  }
+
   function syncSphericalFromPos(posVec, tgtVec) {
     const offset = _pos.copy(posVec).sub(tgtVec);
     spherical.setFromVector3(offset);
-    spherical.phi = THREE.MathUtils.clamp(spherical.phi, PHI_MIN, PHI_MAX);
-    spherical.radius = THREE.MathUtils.clamp(spherical.radius, RADIUS_MIN, RADIUS_MAX);
     desiredSpherical.copy(spherical);
+    clampDesired();
+    spherical.copy(desiredSpherical);
   }
   syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
 
@@ -115,6 +152,16 @@ export function createCameraController(
   const tweenEndPos = new THREE.Vector3();
   const tweenStartTarget = new THREE.Vector3();
   const tweenEndTarget = new THREE.Vector3();
+
+  // Near-plane cutaway: in the follow view, clip whatever sits right in front of the lens
+  // (south gable tracery, rose window) so it never buries the heroine.
+  const FOLLOW_NEAR_K = 0.35;
+  function setCameraNear(next) {
+    if (Math.abs(camera.near - next) > 0.05) {
+      camera.near = next;
+      camera.updateProjectionMatrix();
+    }
+  }
 
   function setCameraFov(nextFov) {
     if (Math.abs(camera.fov - nextFov) > 0.04) {
@@ -176,29 +223,33 @@ export function createCameraController(
       lookPitch(_pos, THREE.MathUtils.lerp(-1.555, 0.02, smooth01(0.38, 0.96, u)));
       const stretch = Math.sin(smooth01(0.06, 0.92, u) * Math.PI);
       setCameraFov(THREE.MathUtils.lerp(54, 50, u) + stretch * 20.0);
+      setCameraNear(0.1);
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK) {
       const u = (sec - T_DIVE) / T_LOOK;
       lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.02, 0.42, smooth01(0, 1, u)));
       setCameraFov(THREE.MathUtils.lerp(50, 58, smooth01(0, 1, u)));
+      setCameraNear(0.1);
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
       const t = sec - T_DIVE - T_LOOK;
       const settle = smooth01(0.5, T_IGNITE, t);
       lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.42, SOVEREIGN_PITCH, settle));
       setCameraFov(THREE.MathUtils.lerp(58, 48, settle));
+      setCameraNear(0.1);
       tiltShift = 0;
     } else {
       const u = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
       const e = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
       risePosCurve.getPoint(e, _pos);
-      _look.lerpVectors(SOVEREIGN_TARGET, OVERVIEW_TARGET, smooth01(0.0, 0.7, e));
+      _look.lerpVectors(SOVEREIGN_TARGET, HEROINE_START, smooth01(0.0, 0.75, e));
       camera.position.copy(_pos);
       camera.up.set(0, 1, 0);
       camera.lookAt(_look);
       focusPoint.copy(_look);
       setCameraFov(THREE.MathUtils.lerp(48, CINEMA_FOV, smooth01(0.15, 1.0, e)));
       tiltShift = smooth01(0.55, 1.0, e);
+      setCameraNear(THREE.MathUtils.lerp(0.1, FOLLOW_RADIUS * FOLLOW_NEAR_K, smooth01(0.45, 1.0, e)));
     }
     emitTourProgress(THREE.MathUtils.clamp(rawT, 0, 1));
   }
@@ -247,11 +298,8 @@ export function createCameraController(
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist !== null) {
         const delta = lastPinchDist - dist;
-        desiredSpherical.radius = THREE.MathUtils.clamp(
-          desiredSpherical.radius + delta * 0.09,
-          RADIUS_MIN,
-          RADIUS_MAX
-        );
+        desiredSpherical.radius += delta * 0.09;
+        clampDesired();
       }
       lastPinchDist = dist;
       tweenActive = false;
@@ -265,7 +313,8 @@ export function createCameraController(
       movedDistance += Math.hypot(dx, dy);
       if (Math.abs(dx) + Math.abs(dy) > 1.5) tweenActive = false;
       desiredSpherical.theta -= dx * 0.0052;
-      desiredSpherical.phi = THREE.MathUtils.clamp(desiredSpherical.phi - dy * 0.0045, PHI_MIN, PHI_MAX);
+      desiredSpherical.phi -= dy * 0.0045;
+      clampDesired();
     }
   }
 
@@ -380,26 +429,54 @@ export function createCameraController(
     onStageChange?.('explore');
   }
 
+  // Default explore view: the HD-2D camera trailing the heroine
   function enterExplore(snap = false) {
     stage = 'explore';
     tourPaused = false;
-    tweenActive = false;
     setCameraFov(CINEMA_FOV);
-    if (snap) {
-      target.copy(OVERVIEW_TARGET);
-      desiredTarget.copy(OVERVIEW_TARGET);
-      focusPoint.copy(OVERVIEW_TARGET);
-      camera.position.copy(OVERVIEW_POS);
-      syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(target);
-    } else {
-      focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
-    }
+    enterFollow({ snap, resetAngle: true });
     onStageChange?.('explore');
   }
 
+  function enterFollow({ snap = false, resetAngle = false, radius = null } = {}) {
+    const wasFollowing = followMode;
+    followMode = true;
+    if (resetAngle || !wasFollowing) {
+      desiredSpherical.set(radius ?? FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA);
+    } else if (radius !== null) {
+      desiredSpherical.radius = radius;
+    }
+    clampDesired();
+    if (snap) {
+      tweenActive = false;
+      spherical.copy(desiredSpherical);
+      target.copy(followTarget);
+      desiredTarget.copy(followTarget);
+      focusPoint.copy(followTarget);
+      camera.position.copy(target).add(_pos.setFromSpherical(spherical));
+      camera.up.set(0, 1, 0);
+      camera.lookAt(target);
+      setCameraNear(Math.max(1.0, spherical.radius * FOLLOW_NEAR_K));
+    } else if (!wasFollowing) {
+      // glide from wherever we are (overview, exhibit) down into the follow pose
+      const endPos = new THREE.Vector3().setFromSpherical(desiredSpherical).add(followTarget);
+      focusPose(endPos.toArray(), followTarget.toArray(), false, CINEMA_FOV);
+      followMode = true;
+    }
+  }
+
+  function enterOverview() {
+    focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false);
+  }
+
+  // Aim a little ahead of the heroine (toward the painting) so she sits in the lower
+  // third of the frame with the nave opening up in front of her.
+  function setFollowTarget(x, y, z) {
+    followTarget.set(x, y + FOLLOW_EYE_Y + FOLLOW_LEAD_Y, z - FOLLOW_LEAD_Z);
+  }
+
   function focusPose(camPosArr, camTargetArr, snap = false, fov = CINEMA_FOV) {
+    followMode = false;
     if (stage !== 'explore') {
       stage = 'explore';
       tourPaused = false;
@@ -432,11 +509,8 @@ export function createCameraController(
 
   function zoomBy(deltaY) {
     if (stage !== 'explore') return;
-    desiredSpherical.radius = THREE.MathUtils.clamp(
-      desiredSpherical.radius + deltaY * 0.030,
-      RADIUS_MIN,
-      RADIUS_MAX
-    );
+    desiredSpherical.radius += deltaY * 0.030;
+    clampDesired();
     tweenActive = false;
   }
 
@@ -496,10 +570,15 @@ export function createCameraController(
       syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
-      if (raw >= 1) tweenActive = false;
+      setCameraNear(1.0);
+      if (raw >= 1) {
+        tweenActive = false;
+        if (followMode) clampDesired();
+      }
       return;
     }
 
+    if (followMode) desiredTarget.copy(followTarget);
     const damping = Math.min(1, dt * 7.5);
     spherical.theta += (desiredSpherical.theta - spherical.theta) * damping;
     spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
@@ -507,6 +586,7 @@ export function createCameraController(
     target.lerp(desiredTarget, damping);
     focusPoint.copy(target);
 
+    setCameraNear(followMode ? Math.max(1.0, spherical.radius * FOLLOW_NEAR_K) : 1.0);
     _offset.setFromSpherical(spherical);
     camera.position.copy(target).add(_offset);
     camera.up.set(0, 1, 0);
@@ -535,6 +615,10 @@ export function createCameraController(
     skipTour,
     interruptTourToExplore,
     enterExplore,
+    enterFollow,
+    enterOverview,
+    setFollowTarget,
+    isFollowing: () => followMode && stage === 'explore',
     focusPose,
     zoomBy,
     getTourStops: () => TOUR_STOPS.map(({ id, index, label, tStart }) => ({ id, index, label, tStart })),

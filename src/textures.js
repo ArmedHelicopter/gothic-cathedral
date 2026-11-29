@@ -287,7 +287,7 @@ export function createCathedralTextures(renderer) {
     for (let y = 0; y < cells; y += 1) {
       for (let x = 0; x < cells; x += 1) {
         const white = (x + y) % 2 === 0;
-        ctx.fillStyle = white ? '#F1E8D8' : '#5B6A86';
+        ctx.fillStyle = white ? '#ECE9E3' : '#111316';
         ctx.fillRect(x * cell, y * cell, cell, cell);
         ctx.save();
         ctx.beginPath();
