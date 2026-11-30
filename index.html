@@ -13159,7 +13159,13 @@ function makeNaveWeb(zA, zB) {
   const uvs = [];
   const indices = [];
   const fine = 400;
+  const arcCache = /* @__PURE__ */ new Map();
   const arcAt = (x) => {
+    if (arcCache.has(x)) return arcCache.get(x);
+    arcCache.set(x, arcRaw(x));
+    return arcCache.get(x);
+  };
+  const arcRaw = (x) => {
     const steps = Math.max(1, Math.round(Math.abs(x) / PIER_X * fine));
     let len = 0;
     let px2 = 0;

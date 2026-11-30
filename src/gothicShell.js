@@ -84,7 +84,13 @@ function makeNaveWeb(zA, zB) {
   // vault sky can be laid out on the curved surface itself without stretching on the
   // steep flanks near the springing.
   const fine = 400;
+  const arcCache = new Map(); // same x columns repeat on every row
   const arcAt = (x) => {
+    if (arcCache.has(x)) return arcCache.get(x);
+    arcCache.set(x, arcRaw(x));
+    return arcCache.get(x);
+  };
+  const arcRaw = (x) => {
     const steps = Math.max(1, Math.round((Math.abs(x) / PIER_X) * fine));
     let len = 0;
     let px = 0;
