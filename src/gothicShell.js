@@ -80,12 +80,31 @@ function makeNaveWeb(zA, zB) {
   const positions = [];
   const uvs = [];
   const indices = [];
+  // Arc length across the barrel cross-section, measured from the crown (x = 0), so the
+  // vault sky can be laid out on the curved surface itself without stretching on the
+  // steep flanks near the springing.
+  const fine = 400;
+  const arcAt = (x) => {
+    const steps = Math.max(1, Math.round((Math.abs(x) / PIER_X) * fine));
+    let len = 0;
+    let px = 0;
+    let py = makeVaultY(0);
+    for (let k = 1; k <= steps; k += 1) {
+      const qx = (Math.abs(x) * k) / steps;
+      const qy = makeVaultY(qx);
+      len += Math.hypot(qx - px, qy - py);
+      px = qx;
+      py = qy;
+    }
+    return Math.sign(x) * len;
+  };
   for (let j = 0; j <= nz; j += 1) {
     const z = THREE.MathUtils.lerp(zA, zB, j / nz);
     for (let i = 0; i <= nx; i += 1) {
       const x = THREE.MathUtils.lerp(-PIER_X, PIER_X, i / nx);
       positions.push(x, makeVaultY(x), z);
-      uvs.push(i / nx, j / nz);
+      // uv carries the unrolled sky coordinate (metres): mergeClean keeps only position/normal/uv
+      uvs.push(arcAt(x), z);
     }
   }
   for (let j = 0; j < nz; j += 1) {
@@ -171,9 +190,10 @@ export function createGothicShellComponent(mats) {
   const outerGlassGeos = [];
   const backingGeos = [];
   const webGeos = [];
+  const aisleWebGeos = [];
   const bayVisuals = [];
   const wireGeos = [];
-  const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos];
+  const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos, aisleWebGeos];
 
   for (const side of [-1, 1]) {
     for (const z of BAY_ZS) {
@@ -343,7 +363,7 @@ export function createGothicShellComponent(mats) {
     const zc = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    for (const side of [-1, 1]) webGeos.push(makeAisleWeb(side, zA, zB));
+    for (const side of [-1, 1]) aisleWebGeos.push(makeAisleWeb(side, zA, zB));
 
     const bossMat = new THREE.MeshStandardMaterial({
       color: '#C9A961',
@@ -493,8 +513,11 @@ export function createGothicShellComponent(mats) {
   addMerged(tinGeos, mats.pipeTinMat, 'tin-details');
   addMerged(outerGlassGeos, mats.lancetGlassMat, 'navy-aisle-and-end-glass', false);
   addMerged(backingGeos, mats.windowSunBackingMat, 'twilight-window-backing', false);
+  // Nebula sky only on the high nave vault; the low aisle vaults keep plain dark navy.
   const webMesh = addMerged(webGeos, mats.navyWebMat, 'navy-stellar-vault-webs', false);
   if (webMesh) webMesh.material.side = THREE.DoubleSide;
+  const aisleWebMesh = addMerged(aisleWebGeos, mats.aisleWebMat, 'navy-aisle-vault-webs', false);
+  if (aisleWebMesh) aisleWebMesh.material.side = THREE.DoubleSide;
 
   for (const geos of allStatic) wireGeos.push(...geos);
   const wireGeo = buildOrderedWireframe(mergeClean(wireGeos), 31, 0, 25.0, 0.24, 1.0);
@@ -527,6 +550,7 @@ export function createGothicShellComponent(mats) {
         && obj.material !== mats.navyStoneMat && obj.material !== mats.paleGoldMat
         && obj.material !== mats.pipeTinMat && obj.material !== mats.lancetGlassMat
         && obj.material !== mats.windowSunBackingMat && obj.material !== mats.navyWebMat
+        && obj.material !== mats.aisleWebMat
         && obj.material !== mats.roseGlassMat) obj.material.dispose();
     });
     wireframeMesh.geometry.dispose();

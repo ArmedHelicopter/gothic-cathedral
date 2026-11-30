@@ -11897,6 +11897,9 @@ function createCathedralMaterials(textures) {
   mats.carpetMat = standard("#0E1B3D", 0.92, 0, 0.3);
   mats.shroudMat = standard("#f7f6f2", 0.9, 0, 0.34);
   mats.shroudMat.side = p;
+  mats.aisleWebMat = standard("#0E1B3D", 0.93, 0, 0.32);
+  mats.aisleWebMat.emissive = new Kr("#071026");
+  mats.aisleWebMat.emissiveIntensity = 0.32;
   mats.navyWebMat = standard("#0E1B3D", 0.93, 0, 0.32);
   mats.navyWebMat.emissive = new Kr("#071026");
   mats.navyWebMat.emissiveIntensity = 0.32;
@@ -11904,9 +11907,9 @@ function createCathedralMaterials(textures) {
   mats.vaultSkyTime = vaultSkyTime;
   mats.navyWebMat.onBeforeCompile = (shader) => {
     shader.uniforms.uSkyTime = vaultSkyTime;
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vStarWorld;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvStarWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vSkyCoord;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvSkyCoord = uv; // unrolled vault coordinate in metres");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-        varying vec3 vStarWorld;
+        varying vec2 vSkyCoord;
         uniform float uSkyTime;
         float skyH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
         float skyNoise(vec2 p) {
@@ -11929,7 +11932,8 @@ function createCathedralMaterials(textures) {
         float skyBayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
         float skyBayer4(vec2 a) { return skyBayer2(0.5 * a) * 0.25 + skyBayer2(a); }
       `).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        vec2 skyPix = floor(vStarWorld.xz / 0.08);
+        // pixel grid laid on the unrolled vault surface (arc length x nave z): square pixels everywhere
+        vec2 skyPix = floor(vSkyCoord / 0.08);
         vec2 skyQ = skyPix * 0.08;
         vec2 skyW = skyQ * 0.11;
         // domain-warped cloud + ridged teal wisp band
@@ -11973,7 +11977,7 @@ function createCathedralMaterials(textures) {
         totalEmissiveRadiance = skyCol;
       `);
   };
-  mats.navyWebMat.customProgramCacheKey = () => "nebula-vault-sky-v1";
+  mats.navyWebMat.customProgramCacheKey = () => "nebula-vault-sky-v2";
   mats.candleFlameMat = new Xs({
     transparent: true,
     depthWrite: false,
@@ -13154,12 +13158,27 @@ function makeNaveWeb(zA, zB) {
   const positions = [];
   const uvs = [];
   const indices = [];
+  const fine = 400;
+  const arcAt = (x) => {
+    const steps = Math.max(1, Math.round(Math.abs(x) / PIER_X * fine));
+    let len = 0;
+    let px2 = 0;
+    let py = makeVaultY(0);
+    for (let k2 = 1; k2 <= steps; k2 += 1) {
+      const qx = Math.abs(x) * k2 / steps;
+      const qy = makeVaultY(qx);
+      len += Math.hypot(qx - px2, qy - py);
+      px2 = qx;
+      py = qy;
+    }
+    return Math.sign(x) * len;
+  };
   for (let j2 = 0; j2 <= nz; j2 += 1) {
     const z2 = Zn.lerp(zA, zB, j2 / nz);
     for (let i = 0; i <= nx; i += 1) {
       const x = Zn.lerp(-PIER_X, PIER_X, i / nx);
       positions.push(x, makeVaultY(x), z2);
-      uvs.push(i / nx, j2 / nz);
+      uvs.push(arcAt(x), z2);
     }
   }
   for (let j2 = 0; j2 < nz; j2 += 1) {
@@ -13241,9 +13260,10 @@ function createGothicShellComponent(mats) {
   const outerGlassGeos = [];
   const backingGeos = [];
   const webGeos = [];
+  const aisleWebGeos = [];
   const bayVisuals = [];
   const wireGeos = [];
-  const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos];
+  const allStatic = [stoneGeos, ribGeos, navyGeos, goldGeos, tinGeos, outerGlassGeos, backingGeos, webGeos, aisleWebGeos];
   for (const side of [-1, 1]) {
     for (const z2 of BAY_ZS) {
       const x = side * PIER_X;
@@ -13428,7 +13448,7 @@ function createGothicShellComponent(mats) {
     const zc2 = (zA + zB) * 0.5;
     const half = Math.abs(zA - zB) * 0.5;
     webGeos.push(makeNaveWeb(zA, zB));
-    for (const side of [-1, 1]) webGeos.push(makeAisleWeb(side, zA, zB));
+    for (const side of [-1, 1]) aisleWebGeos.push(makeAisleWeb(side, zA, zB));
     const bossMat = new pd({
       color: "#C9A961",
       emissive: "#E2BE72",
@@ -13583,6 +13603,8 @@ function createGothicShellComponent(mats) {
   addMerged(backingGeos, mats.windowSunBackingMat, "twilight-window-backing", false);
   const webMesh = addMerged(webGeos, mats.navyWebMat, "navy-stellar-vault-webs", false);
   if (webMesh) webMesh.material.side = p;
+  const aisleWebMesh = addMerged(aisleWebGeos, mats.aisleWebMat, "navy-aisle-vault-webs", false);
+  if (aisleWebMesh) aisleWebMesh.material.side = p;
   for (const geos of allStatic) wireGeos.push(...geos);
   const wireGeo = buildOrderedWireframe(mergeClean(wireGeos), 31, 0, 25, 0.24, 1);
   const wireframeMesh = new Ah(wireGeo, mats.wireframeLineMat);
@@ -13607,7 +13629,7 @@ function createGothicShellComponent(mats) {
   function dispose() {
     group.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
-      if (obj.material && obj.material !== mats.whiteMarbleMat && obj.material !== mats.brightAlabasterMat && obj.material !== mats.navyStoneMat && obj.material !== mats.paleGoldMat && obj.material !== mats.pipeTinMat && obj.material !== mats.lancetGlassMat && obj.material !== mats.windowSunBackingMat && obj.material !== mats.navyWebMat && obj.material !== mats.roseGlassMat) obj.material.dispose();
+      if (obj.material && obj.material !== mats.whiteMarbleMat && obj.material !== mats.brightAlabasterMat && obj.material !== mats.navyStoneMat && obj.material !== mats.paleGoldMat && obj.material !== mats.pipeTinMat && obj.material !== mats.lancetGlassMat && obj.material !== mats.windowSunBackingMat && obj.material !== mats.navyWebMat && obj.material !== mats.aisleWebMat && obj.material !== mats.roseGlassMat) obj.material.dispose();
     });
     wireframeMesh.geometry.dispose();
   }

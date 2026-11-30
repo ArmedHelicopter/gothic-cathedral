@@ -78,6 +78,11 @@ export function createCathedralMaterials(textures) {
   mats.shroudMat = standard('#f7f6f2', 0.90, 0, 0.34);
   mats.shroudMat.side = THREE.DoubleSide;
 
+  // Low side-aisle vault webs: plain dark navy (the nebula sky is only on the nave vault)
+  mats.aisleWebMat = standard('#0E1B3D', 0.93, 0, 0.32);
+  mats.aisleWebMat.emissive = new THREE.Color('#071026');
+  mats.aisleWebMat.emissiveIntensity = 0.32;
+
   mats.navyWebMat = standard('#0E1B3D', 0.93, 0, 0.32);
   mats.navyWebMat.emissive = new THREE.Color('#071026');
   mats.navyWebMat.emissiveIntensity = 0.32;
@@ -89,11 +94,11 @@ export function createCathedralMaterials(textures) {
   mats.navyWebMat.onBeforeCompile = (shader) => {
     shader.uniforms.uSkyTime = vaultSkyTime;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vStarWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvStarWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vSkyCoord;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSkyCoord = uv; // unrolled vault coordinate in metres');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vStarWorld;
+        varying vec2 vSkyCoord;
         uniform float uSkyTime;
         float skyH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
         float skyNoise(vec2 p) {
@@ -117,7 +122,8 @@ export function createCathedralMaterials(textures) {
         float skyBayer4(vec2 a) { return skyBayer2(0.5 * a) * 0.25 + skyBayer2(a); }
       `)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        vec2 skyPix = floor(vStarWorld.xz / 0.08);
+        // pixel grid laid on the unrolled vault surface (arc length x nave z): square pixels everywhere
+        vec2 skyPix = floor(vSkyCoord / 0.08);
         vec2 skyQ = skyPix * 0.08;
         vec2 skyW = skyQ * 0.11;
         // domain-warped cloud + ridged teal wisp band
@@ -161,7 +167,7 @@ export function createCathedralMaterials(textures) {
         totalEmissiveRadiance = skyCol;
       `);
   };
-  mats.navyWebMat.customProgramCacheKey = () => 'nebula-vault-sky-v1';
+  mats.navyWebMat.customProgramCacheKey = () => 'nebula-vault-sky-v2';
 
   mats.candleFlameMat = new THREE.ShaderMaterial({
     transparent: true,
