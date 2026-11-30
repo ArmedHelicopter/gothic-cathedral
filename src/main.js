@@ -312,6 +312,7 @@ async function init() {
     cameraRig.getFocusTarget(_focusTarget);
     gothicShell?.update(dt, camera, _focusTarget);
     lighting.update(dt, elapsed, camera);
+    if (mats.vaultSkyTime) mats.vaultSkyTime.value = elapsed; // nebula vault star twinkle
 
     renderAll();
   }

@@ -81,32 +81,87 @@ export function createCathedralMaterials(textures) {
   mats.navyWebMat = standard('#0E1B3D', 0.93, 0, 0.32);
   mats.navyWebMat.emissive = new THREE.Color('#071026');
   mats.navyWebMat.emissiveIntensity = 0.32;
+  // Vault sky: a pixel-art nebula (deep navy -> purple -> violet cloud, teal wisps) with
+  // dust stars and four-point sparkle stars, drawn procedurally on a world-space pixel grid
+  // (~8 cm per pixel) so it reads as chunky pixel art like the rest of the diorama.
+  const vaultSkyTime = { value: 0 };
+  mats.vaultSkyTime = vaultSkyTime;
   mats.navyWebMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkyTime = vaultSkyTime;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vStarWorld;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvStarWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vStarWorld;
-        float starHash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        uniform float uSkyTime;
+        float skyH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = skyH(i), b = skyH(i + vec2(1.0, 0.0)), c = skyH(i + vec2(0.0, 1.0)), d = skyH(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
         }
+        float skyFbm(vec2 p) {
+          float v = 0.0;
+          float amp = 0.5;
+          for (int i = 0; i < 5; i++) {
+            v += amp * skyNoise(p);
+            p = p * 2.03 + vec2(17.1, 9.3);
+            amp *= 0.5;
+          }
+          return v;
+        }
+        float skyBayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+        float skyBayer4(vec2 a) { return skyBayer2(0.5 * a) * 0.25 + skyBayer2(a); }
       `)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        vec2 starGrid = vStarWorld.xz * 1.35 + vStarWorld.y * 0.17;
-        vec2 starCell = floor(starGrid);
-        vec2 starLocal = fract(starGrid) - 0.5;
-        float starRnd = starHash(starCell);
-        vec2 starOffset = vec2(starHash(starCell + 7.3), starHash(starCell + 19.1)) - 0.5;
-        float starDist = length(starLocal - starOffset * 0.55);
-        float starCore = smoothstep(0.075, 0.008, starDist) * step(0.91, starRnd);
-        float starCross = (smoothstep(0.022, 0.004, abs(starLocal.x - starOffset.x * 0.55))
-          + smoothstep(0.022, 0.004, abs(starLocal.y - starOffset.y * 0.55)))
-          * smoothstep(0.20, 0.02, starDist) * step(0.965, starRnd);
-        totalEmissiveRadiance += vec3(1.35, 0.94, 0.34) * (starCore * 1.4 + starCross * 0.24);
+        vec2 skyPix = floor(vStarWorld.xz / 0.08);
+        vec2 skyQ = skyPix * 0.08;
+        vec2 skyW = skyQ * 0.11;
+        // domain-warped cloud + ridged teal wisp band
+        float skyCloud = skyFbm(skyW + vec2(skyFbm(skyW * 1.7 + 3.1), skyFbm(skyW * 1.7 - 5.2)) * 1.6);
+        float skyRidge = 1.0 - abs(skyFbm(skyW * 1.9 + vec2(8.0, 2.0)) * 2.0 - 1.0);
+        skyRidge = pow(skyRidge, 6.0);
+        float skyDither = skyBayer4(skyPix) - 0.5;
+        float skyLv = floor(clamp(skyCloud + skyDither * 0.12, 0.0, 1.0) * 6.0) / 6.0;
+        // palette from the reference: near-black gaps, navy, purple, violet-magenta, one teal streak
+        vec3 skyCol = mix(vec3(0.006, 0.006, 0.030), vec3(0.028, 0.030, 0.120), smoothstep(0.18, 0.36, skyLv));
+        skyCol = mix(skyCol, vec3(0.120, 0.045, 0.230), smoothstep(0.38, 0.56, skyLv));
+        skyCol = mix(skyCol, vec3(0.260, 0.080, 0.330), smoothstep(0.60, 0.84, skyLv) * 0.85);
+        float skyWisp = floor(clamp(pow(skyRidge, 1.8) * skyCloud * 1.3 + skyDither * 0.08, 0.0, 1.0) * 4.0) / 4.0;
+        skyCol = mix(skyCol, vec3(0.150, 0.360, 0.430), skyWisp * 0.38);
+        // dust stars (single pixels)
+        float skyR = skyH(skyPix);
+        float skyDust = step(0.988, skyR) * (0.45 + 0.55 * skyH(skyPix + 3.7));
+        skyCol += vec3(0.85, 0.88, 1.0) * skyDust * (0.6 + 0.4 * sin(uSkyTime * 2.0 + skyR * 60.0)) * 1.25;
+        // four-point sparkle stars: at most one per 32x32 pixel cell
+        vec2 skyCell = floor(skyPix / 32.0);
+        float skyCr = skyH(skyCell + 11.0);
+        if (skyCr > 0.52) {
+          vec2 skyC0 = skyCell * 32.0 + floor(vec2(skyH(skyCell + 1.3), skyH(skyCell + 4.9)) * 24.0) + 4.0;
+          vec2 skyD = abs(skyPix - skyC0);
+          float skyL = 2.0 + floor(skyH(skyCell + 8.1) * 5.0);
+          float skyArm = 0.0;
+          if (skyD.x < 0.5 && skyD.y <= skyL) skyArm = 1.0 - skyD.y / (skyL + 1.0);
+          if (skyD.y < 0.5 && skyD.x <= skyL) skyArm = max(skyArm, 1.0 - skyD.x / (skyL + 1.0));
+          if (skyD.x + skyD.y <= 1.0) skyArm = 1.0;
+          float skyPick = skyH(skyCell + 2.2);
+          vec3 skyStar = skyPick < 0.45 ? vec3(0.92, 0.96, 1.0)
+            : skyPick < 0.70 ? vec3(0.55, 0.70, 1.0)
+            : skyPick < 0.85 ? vec3(1.0, 0.78, 0.45)
+            : vec3(0.80, 0.60, 1.0);
+          float skyTw = 0.7 + 0.3 * sin(uSkyTime * 1.6 + skyCr * 40.0);
+          skyCol += skyStar * skyArm * skyArm * 2.6 * skyTw;
+          float skyHalo = floor(clamp(1.0 - length(skyPix - skyC0) / (skyL * 1.6), 0.0, 1.0) * 3.0) / 3.0;
+          skyCol += skyStar * skyHalo * 0.22;
+        }
+        diffuseColor.rgb *= 0.12;
+        totalEmissiveRadiance = skyCol;
       `);
   };
-  mats.navyWebMat.customProgramCacheKey = () => 'navy-web-stars-v1';
+  mats.navyWebMat.customProgramCacheKey = () => 'nebula-vault-sky-v1';
 
   mats.candleFlameMat = new THREE.ShaderMaterial({
     transparent: true,
