@@ -176,9 +176,26 @@ function drawInk(maxSize) {
 }
 
 // ---- scene ---------------------------------------------------------------------------------------------------
+function probeHalfFloat(gl) {
+  if (!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return false;
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  let ok = false;
+  try {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 2, 2, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  } catch {}
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.deleteFramebuffer(fb);
+  gl.deleteTexture(tex);
+  return ok;
+}
+
 async function main() {
-  const stage = document.getElementById('stage');
-  const enterBtn = document.getElementById('enter-landscape');
+  const layout = window.__planLayout;
   const startHint = document.getElementById('start');
   const coarse = matchMedia('(pointer: coarse)').matches;
   if (coarse) startHint.textContent = '轻点屏幕，让图纸站起来';
@@ -188,13 +205,17 @@ async function main() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the final pass encodes for the screen itself
   renderer.autoClear = true;
   const caps = renderer.capabilities;
+  if (!caps.isWebGL2) throw new Error('WebGL 2 is not available');
   const gl = renderer.getContext();
-  const canHalfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const canHalfFloat = probeHalfFloat(gl);
   const rtType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const samples = !coarse && canHalfFloat ? Math.min(4, caps.maxSamples || 0) : 0;
   const maxDpr = coarse ? 1.5 : 2;
 
-  const [day, night, sun, atlasImage] = await Promise.all([DATA.day, DATA.night, DATA.sun, HEROINE_ATLAS_URL].map(image).concat([document.fonts.load('40px PlanHeavy', '提'), document.fonts.load('40px PlanMedium', '提')]));
+  const fontReady = (spec) => document.fonts?.load
+    ? Promise.race([document.fonts.load(spec, '提').catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
+    : Promise.resolve();
+  const [day, night, sun, atlasImage] = await Promise.all([DATA.day, DATA.night, DATA.sun, HEROINE_ATLAS_URL].map(image).concat([fontReady('40px PlanHeavy'), fontReady('40px PlanMedium')]));
   const map = (img, filter = THREE.LinearFilter) => {
     const t = new THREE.Texture(img);
     t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true;
@@ -339,31 +360,11 @@ async function main() {
   const pass = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(quadScene, quadCamera); };
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.12, 420);
-  let scale = 1, forcedLandscape = false, rotated = false, portraitBlocked = false, mode = '';
-  const viewportSize = () => {
-    const vv = window.visualViewport;
-    return [Math.max(1, Math.round(vv ? vv.width : innerWidth)), Math.max(1, Math.round(vv ? vv.height : innerHeight))];
-  };
-  function resize() {
-    const [vw, vh] = viewportSize();
-    const isPortrait = vh > vw;
-    if (!isPortrait && forcedLandscape) forcedLandscape = false;
-    rotated = isPortrait && forcedLandscape;
-    portraitBlocked = isPortrait && !forcedLandscape;
-    mode = '';
-    document.body.classList.toggle('rotated', rotated);
-    document.body.classList.toggle('portrait-wait', portraitBlocked);
-
-    const w = rotated ? vh : vw, h = rotated ? vw : vh;
-    stage.style.width = `${w}px`;
-    stage.style.height = `${h}px`;
-    stage.style.left = rotated ? `${(vw - w) / 2}px` : '0px';
-    stage.style.top = rotated ? `${(vh - h) / 2}px` : '0px';
-    stage.style.transform = rotated ? 'rotate(90deg)' : '';
-    stage.style.setProperty('--vw', `${w / 100}px`);
-    stage.style.setProperty('--vh', `${h / 100}px`);
-    stage.classList.toggle('compact', h < 520);
-
+  let scale = 1, rotated = false, portraitBlocked = false;
+  function resize(st = layout.state) {
+    rotated = st.rotated;
+    portraitBlocked = st.portraitBlocked;
+    const w = st.w, h = st.h;
     const ratio = Math.min(devicePixelRatio, maxDpr) * scale;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     const W_ = Math.max(2, Math.round(w * ratio)), H = Math.max(2, Math.round(h * ratio));
@@ -372,22 +373,7 @@ async function main() {
     shared.uRes.value.set(W_, H); dust.material.uniforms.uPx.value = H;
     aspect = w / h;
   }
-  const onViewportChange = () => { resize(); setTimeout(resize, 180); };
-  addEventListener('resize', resize);
-  addEventListener('orientationchange', onViewportChange);
-  document.addEventListener('fullscreenchange', onViewportChange);
-  window.visualViewport?.addEventListener('resize', resize);
-  enterBtn.addEventListener('click', async () => {
-    const root = document.documentElement;
-    const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
-    if (reqFs) { try { await reqFs.call(root); } catch {} }
-    if (screen.orientation?.lock) { try { await screen.orientation.lock('landscape'); } catch {} }
-    const [vw, vh] = viewportSize();
-    if (vh > vw) forcedLandscape = true;
-    resize();
-    setTimeout(resize, 180);
-  });
-  resize();
+  layout.subscribe(resize);
 
   // ---- playing -----------------------------------------------------------------------------------------------
   const ui = { body: document.body, cap: document.getElementById('caption'), name: document.getElementById('cap-name'), line: document.getElementById('cap-line'), nav: document.getElementById('chapters'), play: document.getElementById('play') };
@@ -479,7 +465,7 @@ async function main() {
     pass(grade, null);
   }
 
-  let shown = -1;
+  let shown = -1, mode = '';
   function updateUi() {
     const c = CAPTIONS.findIndex(([a, b]) => t >= a && t < b);
     if (c !== shown) {
@@ -487,8 +473,16 @@ async function main() {
       ui.cap.classList.toggle('on', c >= 0);
       if (c >= 0) { ui.name.textContent = CAPTIONS[c][2]; ui.line.textContent = CAPTIONS[c][3]; }
     }
-    const next = [started() ? 'started' : 'poster', t >= END ? 'ended' : playing ? 'playing' : 'paused', t > 24 && t < 65.6 ? 'dark' : 'light', rotated ? 'rotated' : '', portraitBlocked ? 'portrait-wait' : ''].filter(Boolean).join(' ');
-    if (next !== mode) { mode = next; ui.body.className = next; ui.play.textContent = playing ? '暂停' : t >= END ? '再看一遍' : '继续'; }
+    const isStarted = started(), isEnded = t >= END, isDark = t > 24 && t < 65.6;
+    const next = `${isStarted ? 1 : 0}${isEnded ? 2 : playing ? 1 : 0}${isDark ? 1 : 0}`;
+    if (next !== mode) {
+      mode = next;
+      const cl = ui.body.classList;
+      cl.toggle('started', isStarted); cl.toggle('poster', !isStarted);
+      cl.toggle('ended', isEnded); cl.toggle('playing', !isEnded && playing); cl.toggle('paused', !isEnded && !playing);
+      cl.toggle('dark', isDark); cl.toggle('light', !isDark);
+      ui.play.textContent = playing ? '暂停' : isEnded ? '再看一遍' : '继续';
+    }
     const now = chapterNow();
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
   }
@@ -521,4 +515,9 @@ async function main() {
   requestAnimationFrame(tick);
 }
 
-main().catch((e) => { console.error(e); document.body.className = 'failed'; });
+main().catch((e) => {
+  console.error(e);
+  document.body.classList.add('failed');
+  const d = document.getElementById('failed-detail');
+  if (d) d.textContent = e && e.message ? String(e.message) : String(e);
+});

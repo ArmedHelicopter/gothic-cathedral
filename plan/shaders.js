@@ -90,7 +90,7 @@ export const buildingFrag = /* glsl */ `
     float sum = 0.0, a = hash(gl_FragCoord.xy) * 6.2832;
     for (int i = 0; i < 12; i++) {
       float r = 0.0011 * sqrt((float(i) + 0.5) / 12.0), t = a + 2.39996 * float(i);
-      sum += textureLod(uShadow, vec3(s.xy + r * vec2(cos(t), sin(t)), s.z - 0.0009), 0.0);
+      sum += texture(uShadow, vec3(s.xy + r * vec2(cos(t), sin(t)), s.z - 0.0009));
     }
     return max(sum / 12.0, step(0.497, max(abs(s.x - 0.5), abs(s.y - 0.5))));
   }
