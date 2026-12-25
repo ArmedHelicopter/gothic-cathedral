@@ -3,9 +3,27 @@ import { HEROINE_ATLAS_META, HEROINE_ATLAS_URL } from '../src/heroineAtlasData.j
 import * as S from './shaders.js';
 
 // ---- data written by build.py ------------------------------------------------------------------------------
+window.__planBooted = true;
+const step = (msg) => { if (window.__planStep) window.__planStep(msg); };
+step('1/5 解析图纸数据');
 const DATA = JSON.parse(document.getElementById('plan-data').textContent);
-const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
-const image = (url) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+const bytes = (b64) => {
+  const s = atob(b64), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out.buffer;
+};
+const _imgHold = [];
+const image = (url, label = 'img') => new Promise((ok, bad) => {
+  const i = new Image();
+  _imgHold.push(i);
+  let done = false;
+  const timer = setTimeout(() => { if (!done) { done = true; bad(new Error('Image decode timeout: ' + label)); } }, 10000);
+  const finish = () => { if (!done) { done = true; clearTimeout(timer); ok(i); } };
+  i.onload = finish;
+  i.onerror = () => { if (!done) { done = true; clearTimeout(timer); bad(new Error('Image decode failed: ' + label)); } };
+  i.src = url;
+  if (i.complete && i.naturalWidth > 0) finish();
+});
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -178,7 +196,7 @@ function drawInk(maxSize) {
 // ---- scene ---------------------------------------------------------------------------------------------------
 function probeHalfFloat(gl) {
   if (!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return false;
-  while (gl.getError() !== gl.NO_ERROR) {}
+  for (let k = 0; k < 8 && gl.getError() !== gl.NO_ERROR; k++) {}
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
   let ok = false;
   try {
@@ -201,6 +219,7 @@ function probeHalfFloat(gl) {
 async function main() {
   const layout = window.__planLayout;
   const coarse = !!(layout && layout.state.isTouch);
+  step('2/5 初始化 WebGL 2');
 
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -218,10 +237,15 @@ async function main() {
   const samples = !coarse && canHalfFloat ? Math.min(4, caps.maxSamples || 0) : 0;
   const maxDpr = coarse ? 1.5 : 2;
 
+  step('3/5 解码贴图');
   const fontReady = (spec) => document.fonts?.load
     ? Promise.race([document.fonts.load(spec, '提').catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
     : Promise.resolve();
-  const [day, night, sun, atlasImage] = await Promise.all([DATA.day, DATA.night, DATA.sun, HEROINE_ATLAS_URL].map(image).concat([fontReady('40px PlanHeavy'), fontReady('40px PlanMedium')]));
+  const [day, night, sun, atlasImage] = await Promise.all([
+    image(DATA.day, 'day'), image(DATA.night, 'night'), image(DATA.sun, 'sun'), image(HEROINE_ATLAS_URL, 'heroine'),
+    fontReady('40px PlanHeavy'), fontReady('40px PlanMedium'),
+  ]);
+  step('4/5 构建场景');
   const map = (img, filter = THREE.LinearFilter) => {
     const t = new THREE.Texture(img);
     t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true;
@@ -493,9 +517,21 @@ async function main() {
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
   }
 
-  let last = performance.now(), slow = 0, held = false, ready = false, crashed = false;
+  let last = performance.now(), slow = 0, held = false, ready = false, crashed = false, painted = false;
   function markReady() {
     if (!ready) { ready = true; ui.body.classList.add('ready'); }
+  }
+  function paintFirst() {
+    if (painted || crashed || portraitBlocked) return;
+    painted = true;
+    step('5/5 首次绘制');
+    try {
+      render(); updateUi(); markReady();
+    } catch (e) {
+      crashed = true;
+      console.error(e);
+      if (window.__planFail) window.__planFail(e);
+    }
   }
   function tick(now) {
     if (crashed) return;
@@ -528,6 +564,7 @@ async function main() {
     hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); markReady(); },
     release() { held = false; last = performance.now(); },
   };
+  layout.subscribe(() => paintFirst());
   requestAnimationFrame(tick);
 }
 

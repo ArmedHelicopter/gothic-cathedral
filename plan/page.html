@@ -43,8 +43,11 @@ canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; 
 #start { position: absolute; left: 0; right: 0; bottom: calc(5 * var(--vh)); bottom: max(calc(5 * var(--vh)), var(--safe-b)); text-align: center; font-size: clamp(16px, calc(1.25 * var(--vw)), 24px); letter-spacing: 0.12em; pointer-events: none; opacity: 0; }
 .ready.poster #start { opacity: 0.85; transition-delay: 3s; }
 body.portrait-wait #start, body.failed #start { opacity: 0; transition-delay: 0s; }
-#loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; pointer-events: none; font-size: 16px; letter-spacing: 0.14em; opacity: 0.65; transition: opacity 0.4s ease; }
-body.ready #loading, body.failed #loading, body.portrait-wait #loading { opacity: 0; visibility: hidden; }
+#loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; pointer-events: none; font-size: 16px; letter-spacing: 0.14em; color: var(--ink); opacity: 0.78; transition: opacity 0.4s ease; }
+#loading small { font-size: 12px; letter-spacing: 0.06em; opacity: 0.6; max-width: 84%; text-align: center; line-height: 1.6; }
+#loading button { pointer-events: auto; margin-top: 6px; padding: 8px 18px; font: 400 13px/1 PlanMedium, serif; letter-spacing: 0.08em; color: var(--ink); background: transparent; border: 1px solid var(--ink); border-radius: 2px; cursor: pointer; touch-action: manipulation; }
+#loading button[hidden] { display: none; }
+body.ready #loading, body.failed #loading, body.portrait-wait #loading { opacity: 0; visibility: hidden; pointer-events: none; }
 #failed { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; place-content: center; padding: 24px; text-align: center; font-size: 18px; line-height: 1.9; background: var(--paper); color: var(--ink); z-index: 15; }
 #failed small { display: block; margin-top: 12px; font-size: 12px; opacity: 0.65; word-break: break-word; max-width: 90%; margin-left: auto; margin-right: auto; }
 .failed #failed { display: grid; }
@@ -83,7 +86,7 @@ body.failed #rotate { display: none !important; }
 <div id="stage">
 <canvas id="view" aria-label="一张平面图立起来，变成提案、执行、审计三间房，少女沿着金线走过去，再落回纸面"></canvas>
 <section id="caption" aria-live="polite"><h2 id="cap-name"></h2><p id="cap-line"></p></section>
-<div id="loading">图纸展开中…</div>
+<div id="loading"><span id="loading-title">图纸展开中…</span><small id="loading-step"></small><button type="button" id="loading-retry" hidden>重新加载</button></div>
 <div id="start">轻点屏幕，让图纸站起来</div>
 <div id="hud"><nav id="chapters" aria-label="章节"></nav><button type="button" id="play">暂停</button></div>
 <div id="failed">当前浏览器没有打开 WebGL 2，或场景渲染受限。<br>请换新版 Chrome、Safari 或 Edge 再试一次。<small id="failed-detail"></small></div>
@@ -108,8 +111,13 @@ body.failed #rotate { display: none !important; }
   var btn = document.getElementById('enter-landscape');
   var startEl = document.getElementById('start');
   var failDetail = document.getElementById('failed-detail');
+  var loadTitle = document.getElementById('loading-title');
+  var loadStep = document.getElementById('loading-step');
+  var loadRetry = document.getElementById('loading-retry');
   var forced = false;
   var listeners = [];
+  var lastStep = '等待脚本下载';
+  var watchdog = null;
   var ua = navigator.userAgent || '';
   var isWeChat = /MicroMessenger/i.test(ua);
   var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
@@ -117,7 +125,32 @@ body.failed #rotate { display: none !important; }
     /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua);
   var state = { w: 1, h: 1, rotated: false, portraitBlocked: false, isTouch: isTouch };
 
+  if (loadTitle && document.readyState === 'loading') loadTitle.textContent = '图纸下载中…';
+  if (loadRetry) loadRetry.addEventListener('click', function () { location.reload(); });
+  window.__planStep = function (txt) {
+    lastStep = txt;
+    if (loadTitle) loadTitle.textContent = '图纸展开中…';
+    if (loadStep) loadStep.textContent = txt;
+  };
+  function armWatchdog() {
+    if (watchdog || document.body.classList.contains('ready') || document.body.classList.contains('failed')) return;
+    watchdog = setTimeout(function () {
+      watchdog = null;
+      if (document.body.classList.contains('ready') || document.body.classList.contains('failed') || state.portraitBlocked) return;
+      if (loadTitle) loadTitle.textContent = '加载超时';
+      if (loadStep) loadStep.textContent = '卡在：' + lastStep + ' · readyState=' + document.readyState + ' · booted=' + (!!window.__planBooted);
+      if (loadRetry) loadRetry.hidden = false;
+    }, 10000);
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!window.__planBooted && !document.body.classList.contains('failed')) {
+      lastStep = '页面已下载，等待主脚本启动';
+      if (loadTitle) loadTitle.textContent = '图纸展开中…';
+    }
+  });
+
   function fail(err) {
+    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
     document.body.classList.add('failed');
     if (failDetail && err) {
       var msg = err.message || (err.reason && err.reason.message) || String(err);
@@ -136,7 +169,6 @@ body.failed #rotate { display: none !important; }
   function apply() {
     var sz = viewport(), vw = sz[0], vh = sz[1];
     var isPortrait = vh > vw;
-    if (!isPortrait && forced) forced = false;
     var rotated = isPortrait && forced;
     var blocked = isPortrait && !forced;
     var w = rotated ? vh : vw, h = rotated ? vw : vh;
@@ -156,6 +188,7 @@ body.failed #rotate { display: none !important; }
         ? '轻点屏幕，让图纸站起来'
         : '按空格，让图纸站起来';
     }
+    if (!blocked) armWatchdog();
     for (var i = 0; i < listeners.length; i++) {
       try { listeners[i](state); } catch (e) {}
     }
