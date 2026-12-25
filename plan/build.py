@@ -71,9 +71,9 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / 'plan.js'
-        subprocess.run([*esbuild(), 'plan/main.js', '--bundle', '--minify', '--format=esm', '--log-level=warning',
+        subprocess.run([*esbuild(), 'plan/main.js', '--bundle', '--minify', '--format=iife', '--target=es2018', '--log-level=warning',
                         '--alias:three=./vendor/three.module.min.js', f'--outfile={out}'], cwd=ROOT, check=True)
-        js = out.read_text(encoding='utf-8').replace('</script', '<\\/script')
+        js = re.sub(r'</script', '<\\/script', out.read_text(encoding='utf-8'), flags=re.I)
 
     page = (HERE / 'page.html').read_text(encoding='utf-8')
     source = page + (HERE / 'main.js').read_text(encoding='utf-8')

@@ -178,14 +178,18 @@ function drawInk(maxSize) {
 // ---- scene ---------------------------------------------------------------------------------------------------
 function probeHalfFloat(gl) {
   if (!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return false;
+  while (gl.getError() !== gl.NO_ERROR) {}
   const tex = gl.createTexture(), fb = gl.createFramebuffer();
   let ok = false;
   try {
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 2, 2, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 4, 4, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
   } catch {}
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, null);
@@ -196,14 +200,16 @@ function probeHalfFloat(gl) {
 
 async function main() {
   const layout = window.__planLayout;
-  const startHint = document.getElementById('start');
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  if (coarse) startHint.textContent = '轻点屏幕，让图纸站起来';
+  const coarse = !!(layout && layout.state.isTouch);
 
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the final pass encodes for the screen itself
   renderer.autoClear = true;
+  renderer.debug.onShaderError = (glCtx, program, vs, fs) => {
+    const log = [glCtx.getShaderInfoLog(vs), glCtx.getShaderInfoLog(fs), glCtx.getProgramInfoLog(program)].filter(Boolean).join(' | ');
+    if (window.__planFail) window.__planFail(new Error('Shader error: ' + log));
+  };
   const caps = renderer.capabilities;
   if (!caps.isWebGL2) throw new Error('WebGL 2 is not available');
   const gl = renderer.getContext();
@@ -487,29 +493,39 @@ async function main() {
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
   }
 
-  let last = performance.now(), slow = 0, held = false;
+  let last = performance.now(), slow = 0, held = false, ready = false, crashed = false;
+  function markReady() {
+    if (!ready) { ready = true; ui.body.classList.add('ready'); }
+  }
   function tick(now) {
+    if (crashed) return;
     requestAnimationFrame(tick);
     if (held) return;
     if (portraitBlocked) { last = now; updateUi(); return; }
-    const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now; clock += dt;
-    // a computer that cannot keep up gets fewer pixels, never a slower story
-    slow = raw < 0.2 ? slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03 : slow;
-    if (slow > 0.7 && scale > 0.5 && clock > 3) { scale *= 0.8; slow = 0; resize(); }
-    intro = Math.min(1, intro + dt / 3.4);
-    if (jump) {
-      jump.at += dt / jump.long;
-      t = mix(jump.from, jump.to, smooth(0, 1, jump.at));
-      if (jump.at >= 1) { t = jump.to; jump = null; }
-    } else if (playing) { t = Math.min(END, t + Math.min(raw, 0.1)); if (t >= END) playing = false; }
-    if (!look.held) { look.tx *= 1 - 1.6 * dt; look.ty *= 1 - 1.6 * dt; }
-    look.x += (look.tx - look.x) * Math.min(1, dt * 9); look.y += (look.ty - look.y) * Math.min(1, dt * 9);
-    render(); updateUi();
+    try {
+      const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now; clock += dt;
+      // a computer that cannot keep up gets fewer pixels, never a slower story
+      slow = raw < 0.2 ? slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03 : slow;
+      if (slow > 0.7 && scale > 0.5 && clock > 3) { scale *= 0.8; slow = 0; resize(); }
+      intro = Math.min(1, intro + dt / 3.4);
+      if (jump) {
+        jump.at += dt / jump.long;
+        t = mix(jump.from, jump.to, smooth(0, 1, jump.at));
+        if (jump.at >= 1) { t = jump.to; jump = null; }
+      } else if (playing) { t = Math.min(END, t + Math.min(raw, 0.1)); if (t >= END) playing = false; }
+      if (!look.held) { look.tx *= 1 - 1.6 * dt; look.ty *= 1 - 1.6 * dt; }
+      look.x += (look.tx - look.x) * Math.min(1, dt * 9); look.y += (look.ty - look.y) * Math.min(1, dt * 9);
+      render(); updateUi(); markReady();
+    } catch (e) {
+      crashed = true;
+      console.error(e);
+      if (window.__planFail) window.__planFail(e);
+    }
   }
   // used by check.py to look at exact moments
   window.__plan = {
-    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ t, playing, scale, rotated, portraitBlocked, calls: renderer.info.render.calls }),
-    hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); },
+    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ t, playing, scale, rotated, portraitBlocked, ready, calls: renderer.info.render.calls }),
+    hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); markReady(); },
     release() { held = false; last = performance.now(); },
   };
   requestAnimationFrame(tick);
@@ -517,7 +533,5 @@ async function main() {
 
 main().catch((e) => {
   console.error(e);
-  document.body.classList.add('failed');
-  const d = document.getElementById('failed-detail');
-  if (d) d.textContent = e && e.message ? String(e.message) : String(e);
+  if (window.__planFail) window.__planFail(e);
 });

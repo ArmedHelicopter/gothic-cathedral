@@ -37,8 +37,9 @@ export const buildingVert = /* glsl */ `
   ${RISE}
   void main() {
     float r = riseOf(meta.x);
-    vRise = min(r, 1.0); vPhase = meta.x; vMat = int(meta.z + 0.5); vLayer = meta.y;
-    vAlbedo = uPalette[vMat];
+    int matIdx = clamp(int(meta.z + 0.5), 0, 6);
+    vRise = min(r, 1.0); vPhase = meta.x; vMat = matIdx; vLayer = meta.y;
+    vAlbedo = uPalette[matIdx];
     vPos = position; vUv = light;
     vN = vec3(normal.x * r, normal.y, normal.z * r);
     vec3 w = raised(position, meta.y, r);
@@ -53,7 +54,7 @@ export const depthVert = /* glsl */ `
   ${RISE}
   void main() { gl_Position = projectionMatrix * viewMatrix * vec4(raised(position, meta.y, riseOf(meta.x)), 1.0); }
 `;
-export const depthFrag = 'void main() {}';
+export const depthFrag = 'precision highp float; out vec4 outColour; void main() { outColour = vec4(0.0); }';
 
 export const buildingFrag = /* glsl */ `
   precision highp float;
@@ -107,8 +108,8 @@ export const buildingFrag = /* glsl */ `
 
     if (ground) {
       vec4 ink = texture(uInk, (vPos.xz - uInkRect.xy) / uInkRect.zw);
-      if (vPos.x < uInkRect.x || vPos.z < uInkRect.y || vPos.x > uInkRect.x + uInkRect.z || vPos.z > uInkRect.y + uInkRect.w) ink = vec4(0);
-      vec3 c = ink.a > 0.001 ? pow(ink.rgb / ink.a, vec3(2.2)) : vec3(0);
+      if (vPos.x < uInkRect.x || vPos.z < uInkRect.y || vPos.x > uInkRect.x + uInkRect.z || vPos.z > uInkRect.y + uInkRect.w) ink = vec4(0.0);
+      vec3 c = ink.a > 0.001 ? pow(max(ink.rgb / max(ink.a, 1e-4), vec3(0.0)), vec3(2.2)) : vec3(0.0);
       albedo = mix(albedo, c, ink.a * uInkShow);
       albedo *= 1.0 + 0.030 * (noise(vPos.xz * 9.0) + noise(vPos.xz * 37.0) - 1.0) * (1.0 - far);
     } else if (vMat != 3) {
@@ -148,7 +149,7 @@ export const buildingFrag = /* glsl */ `
     // Polished floors, and at night the whole sheet turns to still water.
     if (uMirror > 0.0 && N.y > 0.9 && vWorld.y < 0.06 && vMat != 3) {
       float wet = ground ? uWet * 0.9 : 1.0;
-      float fres = 0.035 + 0.75 * pow(1.0 - max(V.y, 0.0), 4.0);
+      float fres = 0.035 + 0.75 * pow(clamp(1.0 - max(V.y, 0.0), 0.0, 1.0), 4.0);
       float room = max(abs(ab.x), abs(ab.y));
       if (room < 5.0) fres *= smoothstep(4.0, 3.75, room); // the dark room must not mirror the sunlit yard along its skirting
       vec2 uv = gl_FragCoord.xy / uRes + vec2(noise(vPos.xz * 5.0) - 0.5, -noise(vPos.xz * 5.0 + 9.0) - 0.8) * 0.005; // only ever away from the wall it touches
@@ -174,7 +175,7 @@ export const skyFrag = /* glsl */ `
       vec2 g = vec2(atan(d.z, d.x) * 46.0, asin(d.y) * 60.0), id = floor(g);
       vec2 o = fract(g) - 0.5 - 0.6 * (vec2(hash(id + 4.0), hash(id + 8.0)) - 0.5);
       float size = smoothstep(0.075, 0.0, length(o * vec2(sqrt(1.0 - d.y * d.y), 1.0)));
-      c += vec3(0.75, 0.85, 1.0) * uStars * step(0.90, hash(id)) * size * (0.4 + 7.0 * pow(hash(id + 2.0), 6.0)) * smoothstep(0.03, 0.3, d.y);
+      c += vec3(0.75, 0.85, 1.0) * uStars * step(0.90, hash(id)) * size * (0.4 + 7.0 * pow(max(hash(id + 2.0), 1e-5), 6.0)) * smoothstep(0.03, 0.3, d.y);
     }
     outColour = vec4(c, 1.0);
   }
@@ -241,7 +242,7 @@ export const spriteFrag = /* glsl */ `
   void main() {
     vec4 t = texture(uAtlas, vUv);
     if (t.a < 0.5) discard;
-    outColour = uShade > 0.0 ? vec4(0.03, 0.05, 0.11, uShade * uShow) : vec4(pow(t.rgb, vec3(2.2)) * uLight, uShow);
+    outColour = uShade > 0.0 ? vec4(0.03, 0.05, 0.11, uShade * uShow) : vec4(pow(max(t.rgb, vec3(0.0)), vec3(2.2)) * uLight, uShow);
   }
 `;
 
