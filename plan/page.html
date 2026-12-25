@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>research-loop · 一张会站起来的图纸</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23efe7d6'/%3E%3Ccircle cx='9' cy='17' r='5' fill='none' stroke='%231b3157' stroke-width='2'/%3E%3Cpath d='M14 12h7v7h-7z' fill='%231b3157'/%3E%3Cpath d='M23 10l7 5-7 5z' fill='%23c8952f'/%3E%3C/svg%3E">
 <style>
@@ -10,43 +12,91 @@
 @font-face { font-family: PlanMedium; src: url(data:font/woff;base64,{{PlanMedium}}) format('woff'); }
 :root { --ink: #1b3157; --paper: #efe7d6; --gold: #c8952f; --fg: var(--ink); --glow: transparent; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); font-family: PlanMedium, serif; color: var(--fg); }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--paper); font-family: PlanMedium, serif; color: var(--fg); overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 body.dark { --fg: #f6efdf; --glow: rgb(5 10 24 / 0.75); }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+#stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; --vw: 1vw; --vh: 1vh; --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
+body.rotated #stage { --safe-l: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-bottom, 0px); --safe-b: env(safe-area-inset-left, 0px); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #caption, #hud, #start { transition: opacity 0.7s ease, translate 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.8s ease; }
 
-#caption { position: fixed; left: 5vw; bottom: 13vh; max-width: 84vw; opacity: 0; translate: 0 16px; pointer-events: none; color: var(--fg); text-shadow: 0 0 22px var(--glow), 0 0 5px var(--glow); }
+#caption { position: absolute; left: max(calc(5 * var(--vw)), var(--safe-l)); bottom: calc(13 * var(--vh)); max-width: calc(84 * var(--vw)); opacity: 0; translate: 0 16px; pointer-events: none; color: var(--fg); text-shadow: 0 0 22px var(--glow), 0 0 5px var(--glow); }
 #caption.on { opacity: 1; translate: 0 0; }
-#caption::before { content: ''; position: absolute; inset: -9vh -12vw -8vh -8vw; z-index: -1; background: radial-gradient(closest-side, rgb(239 231 214 / 0.92) 35%, rgb(239 231 214 / 0)); }
+#caption::before { content: ''; position: absolute; inset: calc(-9 * var(--vh)) calc(-12 * var(--vw)) calc(-8 * var(--vh)) calc(-8 * var(--vw)); z-index: -1; background: radial-gradient(closest-side, rgb(239 231 214 / 0.92) 35%, rgb(239 231 214 / 0)); }
 .dark #caption::before { background: radial-gradient(closest-side, rgb(6 11 26 / 0.62) 25%, rgb(6 11 26 / 0)); }
-.ended #caption { left: 0; right: 0; bottom: 7.6vh; max-width: none; text-align: center; }
+.ended #caption { left: 0; right: 0; bottom: calc(7.6 * var(--vh)); max-width: none; padding: 0 max(calc(5 * var(--vw)), var(--safe-l)); text-align: center; }
 .ended #caption h2, .ended #caption::before { display: none; }
-#caption h2 { margin: 0; font: 400 clamp(44px, 6.4vw, 124px)/1.05 PlanHeavy, serif; letter-spacing: 0.03em; }
-#caption p { margin: 0.7em 0 0; font-size: clamp(19px, 1.75vw, 34px); line-height: 1.6; letter-spacing: 0.05em; }
+.ended #caption p { margin: 0; }
+#caption h2 { margin: 0; font: 400 clamp(44px, calc(6.4 * var(--vw)), 124px)/1.05 PlanHeavy, serif; letter-spacing: 0.03em; }
+#caption p { margin: 0.7em 0 0; font-size: clamp(19px, calc(1.75 * var(--vw)), 34px); line-height: 1.6; letter-spacing: 0.05em; }
 
-#hud { position: fixed; inset: auto 5vw 2vh; display: flex; justify-content: space-between; align-items: center; gap: 24px; opacity: 0; }
+#hud { position: absolute; left: max(calc(5 * var(--vw)), var(--safe-l)); right: max(calc(5 * var(--vw)), var(--safe-r)); bottom: max(calc(2 * var(--vh)), var(--safe-b)); display: flex; justify-content: space-between; align-items: center; gap: 24px; opacity: 0; }
 .started #hud { opacity: 0.42; }
 .started #hud:hover, .started #hud:focus-within, .started.paused #hud, .started.ended #hud { opacity: 1; }
 .poster #hud { pointer-events: none; visibility: hidden; }
 #chapters { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-button { font: 400 clamp(14px, 1vw, 18px)/1 PlanMedium, serif; letter-spacing: 0.06em; color: var(--fg); background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 10px; cursor: pointer; text-shadow: 0 0 10px var(--glow); }
-button:hover { border-color: currentColor; }
-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-button[aria-current='step'] { border-color: var(--gold); }
+#hud button { font: 400 clamp(14px, calc(1 * var(--vw)), 18px)/1 PlanMedium, serif; letter-spacing: 0.06em; color: var(--fg); background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 10px; cursor: pointer; text-shadow: 0 0 10px var(--glow); white-space: nowrap; }
+#hud button:hover { border-color: currentColor; }
+#hud button:focus-visible, #enter-landscape:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#hud button[aria-current='step'] { border-color: var(--gold); }
 
-#start { position: fixed; inset: auto 0 5vh; text-align: center; font-size: clamp(16px, 1.25vw, 24px); letter-spacing: 0.12em; pointer-events: none; opacity: 0; }
+#start { position: absolute; left: 0; right: 0; bottom: max(calc(5 * var(--vh)), var(--safe-b)); text-align: center; font-size: clamp(16px, calc(1.25 * var(--vw)), 24px); letter-spacing: 0.12em; pointer-events: none; opacity: 0; }
 .poster #start { opacity: 0.85; transition-delay: 3s; }
-#failed { display: none; position: fixed; inset: 0; place-content: center; text-align: center; font-size: 22px; line-height: 2; }
+body.portrait-wait #start { opacity: 0; transition-delay: 0s; }
+#failed { display: none; position: absolute; inset: 0; place-content: center; padding: 24px; text-align: center; font-size: 20px; line-height: 1.9; }
 .failed #failed { display: grid; }
-@media (max-width: 640px) { #caption { bottom: 20vh; } #hud { flex-direction: column; align-items: flex-start; gap: 4px; } }
+
+#stage.compact #caption { bottom: calc(17 * var(--vh)); }
+#stage.compact #caption h2 { font-size: clamp(28px, calc(5.8 * var(--vw)), 54px); }
+#stage.compact #caption p { margin-top: 0.45em; font-size: clamp(14px, calc(2.1 * var(--vw)), 20px); line-height: 1.45; }
+.ended #stage.compact #caption { bottom: calc(8.8 * var(--vh)); }
+.ended #stage.compact #caption p { margin: 0; font-size: clamp(12px, calc(1.65 * var(--vw)), 15px); line-height: 1.25; }
+#stage.compact #hud { left: max(calc(4 * var(--vw)), var(--safe-l)); right: max(calc(4 * var(--vw)), var(--safe-r)); bottom: max(calc(1.2 * var(--vh)), var(--safe-b)); gap: 10px; }
+#stage.compact #chapters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 2px; }
+#stage.compact #chapters::-webkit-scrollbar { display: none; }
+#stage.compact #hud button { font-size: 13px; padding: 6px 8px; }
+#stage.compact #start { bottom: max(calc(5.5 * var(--vh)), var(--safe-b)); font-size: clamp(14px, calc(2.1 * var(--vw)), 18px); }
+@media (hover: none), (pointer: coarse) { .started #hud { opacity: 0.82; } }
+
+#rotate { display: none; position: fixed; inset: 0; z-index: 20; place-items: center; padding: 28px; background: var(--paper); color: var(--ink); }
+@media (orientation: portrait) { body:not(.rotated) #rotate { display: grid; } }
+body.portrait-wait #rotate { display: grid; }
+.rotate-card { position: relative; max-width: 320px; padding: 36px 26px 32px; text-align: center; display: flex; flex-direction: column; align-items: center; border: 1px solid rgb(27 49 87 / 0.18); }
+.rotate-card::before, .rotate-card::after { content: ''; position: absolute; width: 12px; height: 12px; border-color: var(--gold); border-style: solid; pointer-events: none; }
+.rotate-card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.rotate-card::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+.rotate-icon { color: var(--ink); margin-bottom: 18px; animation: tilt 2.6s ease-in-out infinite; }
+@keyframes tilt { 0%, 22% { transform: rotate(0deg); } 50%, 72% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+@media (prefers-reduced-motion: reduce) { .rotate-icon { animation: none; } }
+.rotate-card h2 { margin: 0; font: 400 28px/1.2 PlanHeavy, serif; letter-spacing: 0.06em; }
+.rotate-card p { margin: 12px 0 0; font-size: 15px; line-height: 1.7; letter-spacing: 0.04em; opacity: 0.78; }
+#enter-landscape { margin-top: 24px; padding: 12px 24px; font: 400 15px/1 PlanMedium, serif; letter-spacing: 0.1em; color: var(--ink); background: transparent; border: 1.5px solid var(--ink); border-radius: 2px; cursor: pointer; transition: background 0.2s ease, color 0.2s ease; }
+#enter-landscape:hover, #enter-landscape:active { background: var(--ink); color: var(--paper); }
+.rotate-card small { margin-top: 14px; font-size: 12px; line-height: 1.6; letter-spacing: 0.04em; opacity: 0.56; }
 </style>
 </head>
 <body class="poster">
+<div id="stage">
 <canvas id="view" aria-label="一张平面图立起来，变成提案、执行、审计三间房，少女沿着金线走过去，再落回纸面"></canvas>
 <section id="caption" aria-live="polite"><h2 id="cap-name"></h2><p id="cap-line"></p></section>
 <div id="start">按空格，让图纸站起来</div>
 <div id="hud"><nav id="chapters" aria-label="章节"></nav><button type="button" id="play">暂停</button></div>
-<div id="failed">这台电脑的浏览器没有打开 WebGL 2，场景画不出来。<br>换新版 Chrome 或 Edge 再试一次。</div>
+<div id="failed">当前浏览器没有打开 WebGL 2，场景画不出来。<br>换新版 Chrome、Safari 或 Edge 再试一次。</div>
+</div>
+<div id="rotate" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
+<div class="rotate-card">
+<svg class="rotate-icon" viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+<rect x="20" y="10" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/>
+<line x1="29" y1="48" x2="35" y2="48" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M49 20a18 18 0 0 1 2 22" fill="none" stroke="#c8952f" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M47 39l4 4 4-4" fill="none" stroke="#c8952f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<h2 id="rotate-title">请横屏观看</h2>
+<p>图纸按横幅绘制<br>横过来能看清整座建筑</p>
+<button type="button" id="enter-landscape">直接横屏观看</button>
+<small>如果手机锁了旋转，点按钮即可横屏</small>
+</div>
+</div>
 <script type="application/json" id="plan-data">{{data}}</script>
 <script type="module">{{script}}</script>
 </body>

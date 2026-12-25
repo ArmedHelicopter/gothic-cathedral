@@ -177,11 +177,22 @@ function drawInk(maxSize) {
 
 // ---- scene ---------------------------------------------------------------------------------------------------
 async function main() {
+  const stage = document.getElementById('stage');
+  const enterBtn = document.getElementById('enter-landscape');
+  const startHint = document.getElementById('start');
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (coarse) startHint.textContent = '轻点屏幕，让图纸站起来';
+
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the final pass encodes for the screen itself
   renderer.autoClear = true;
   const caps = renderer.capabilities;
+  const gl = renderer.getContext();
+  const canHalfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const rtType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const samples = !coarse && canHalfFloat ? Math.min(4, caps.maxSamples || 0) : 0;
+  const maxDpr = coarse ? 1.5 : 2;
 
   const [day, night, sun, atlasImage] = await Promise.all([DATA.day, DATA.night, DATA.sun, HEROINE_ATLAS_URL].map(image).concat([document.fonts.load('40px PlanHeavy', '提'), document.fonts.load('40px PlanMedium', '提')]));
   const map = (img, filter = THREE.LinearFilter) => {
@@ -190,7 +201,7 @@ async function main() {
     return t;
   };
   const light = (img) => { const t = map(img); t.flipY = false; return t; };
-  const ink = new THREE.CanvasTexture(drawInk(caps.maxTextureSize));
+  const ink = new THREE.CanvasTexture(drawInk(Math.min(coarse ? 2048 : 4096, caps.maxTextureSize)));
   ink.flipY = false; ink.premultiplyAlpha = true; ink.generateMipmaps = true; ink.minFilter = THREE.LinearMipmapLinearFilter; ink.anisotropy = caps.getMaxAnisotropy();
 
   const geometry = new THREE.BufferGeometry();
@@ -228,7 +239,7 @@ async function main() {
     new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: { ...shared, ...uniforms }, ...more });
 
   // sun shadow for the seconds in which the walls are moving; once they stand the baked one takes over
-  const shadowSize = 2048;
+  const shadowSize = coarse ? 1024 : 2048;
   const shadowTarget = new THREE.WebGLRenderTarget(shadowSize, shadowSize, { depthTexture: new THREE.DepthTexture(shadowSize, shadowSize, THREE.UnsignedIntType) });
   shadowTarget.depthTexture.compareFunction = THREE.LessEqualCompare;
   shadowTarget.depthTexture.minFilter = shadowTarget.depthTexture.magFilter = THREE.LinearFilter;
@@ -243,7 +254,7 @@ async function main() {
   add(shadowScene, geometry, shader(S.depthVert, S.depthFrag, {}, { side: THREE.DoubleSide, colorWrite: false }));
 
   const scene = new THREE.Scene(), mirrorScene = new THREE.Scene();
-  const reflection = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const reflection = new THREE.WebGLRenderTarget(2, 2, { type: rtType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
   add(scene, geometry, shader(S.buildingVert, S.buildingFrag, { uMirror: U(1), uRefl: U(reflection.texture) }));
   add(mirrorScene, geometry, shader(S.buildingVert, S.buildingFrag, { uMirror: U(-1), uRefl: U(blank) }, { side: THREE.BackSide }));
@@ -322,28 +333,66 @@ async function main() {
   const down = post(S.downFrag, { uTex: U(null), uTexel: U(new THREE.Vector2()), uFirst: U(0) });
   const up = post(S.upFrag, { uTex: U(null), uTexel: U(new THREE.Vector2()) }, { ...additive });
   const grade = post(S.finalFrag, { uTex: U(null), uBloomTex: U(null), uExposure: U(1), uBloom: U(0), uVignette: U(0), uGrain: U(0.014), uTime: shared.uTime });
-  const hdr = { type: THREE.HalfFloatType, depthBuffer: false };
-  const main_ = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
+  const hdr = { type: rtType, depthBuffer: false };
+  const main_ = new THREE.WebGLRenderTarget(2, 2, { type: rtType, samples });
   const chain = Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(2, 2, hdr));
   const pass = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(quadScene, quadCamera); };
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.12, 420);
-  let scale = 1;
+  let scale = 1, forcedLandscape = false, rotated = false, portraitBlocked = false, mode = '';
+  const viewportSize = () => {
+    const vv = window.visualViewport;
+    return [Math.max(1, Math.round(vv ? vv.width : innerWidth)), Math.max(1, Math.round(vv ? vv.height : innerHeight))];
+  };
   function resize() {
-    const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, 2) * scale;
-    renderer.setPixelRatio(ratio); renderer.setSize(w, h);
-    const W_ = Math.round(w * ratio), H = Math.round(h * ratio);
-    main_.setSize(W_, H); reflection.setSize(W_ >> 1, H >> 1);
+    const [vw, vh] = viewportSize();
+    const isPortrait = vh > vw;
+    if (!isPortrait && forcedLandscape) forcedLandscape = false;
+    rotated = isPortrait && forcedLandscape;
+    portraitBlocked = isPortrait && !forcedLandscape;
+    mode = '';
+    document.body.classList.toggle('rotated', rotated);
+    document.body.classList.toggle('portrait-wait', portraitBlocked);
+
+    const w = rotated ? vh : vw, h = rotated ? vw : vh;
+    stage.style.width = `${w}px`;
+    stage.style.height = `${h}px`;
+    stage.style.left = rotated ? `${(vw - w) / 2}px` : '0px';
+    stage.style.top = rotated ? `${(vh - h) / 2}px` : '0px';
+    stage.style.transform = rotated ? 'rotate(90deg)' : '';
+    stage.style.setProperty('--vw', `${w / 100}px`);
+    stage.style.setProperty('--vh', `${h / 100}px`);
+    stage.classList.toggle('compact', h < 520);
+
+    const ratio = Math.min(devicePixelRatio, maxDpr) * scale;
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
+    const W_ = Math.max(2, Math.round(w * ratio)), H = Math.max(2, Math.round(h * ratio));
+    main_.setSize(W_, H); reflection.setSize(Math.max(2, W_ >> 1), Math.max(2, H >> 1));
     chain.forEach((c, i) => c.setSize(Math.max(2, W_ >> (i + 1)), Math.max(2, H >> (i + 1))));
     shared.uRes.value.set(W_, H); dust.material.uniforms.uPx.value = H;
     aspect = w / h;
   }
-  addEventListener('resize', resize); resize();
+  const onViewportChange = () => { resize(); setTimeout(resize, 180); };
+  addEventListener('resize', resize);
+  addEventListener('orientationchange', onViewportChange);
+  document.addEventListener('fullscreenchange', onViewportChange);
+  window.visualViewport?.addEventListener('resize', resize);
+  enterBtn.addEventListener('click', async () => {
+    const root = document.documentElement;
+    const reqFs = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (reqFs) { try { await reqFs.call(root); } catch {} }
+    if (screen.orientation?.lock) { try { await screen.orientation.lock('landscape'); } catch {} }
+    const [vw, vh] = viewportSize();
+    if (vh > vw) forcedLandscape = true;
+    resize();
+    setTimeout(resize, 180);
+  });
+  resize();
 
   // ---- playing -----------------------------------------------------------------------------------------------
   const ui = { body: document.body, cap: document.getElementById('caption'), name: document.getElementById('cap-name'), line: document.getElementById('cap-line'), nav: document.getElementById('chapters'), play: document.getElementById('play') };
   let t = 0, playing = false, jump = null, intro = 0, clock = 0;
-  const look = { x: 0, y: 0, tx: 0, ty: 0, held: false };
+  const look = { x: 0, y: 0, tx: 0, ty: 0, held: false, id: -1, px: 0, py: 0 };
   const started = () => t > 0 || playing;
   CHAPTERS.forEach((c, i) => {
     const b = document.createElement('button');
@@ -363,7 +412,7 @@ async function main() {
   }
   const chapterNow = () => { const at = jump ? jump.to : t; let i = 0; CHAPTERS.forEach((c, k) => { if (at >= c.t - 0.01) i = k; }); return i; };
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (portraitBlocked || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === ' ' || k === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; toggle(); }
     else if (k === 'ArrowRight' || k === 'PageDown') { if (t === 0 && !jump) toggle(); else if (chapterNow() < CHAPTERS.length - 1) go(chapterNow() + 1); }
@@ -373,9 +422,24 @@ async function main() {
     e.preventDefault();
   });
   ui.play.addEventListener('click', () => { toggle(); ui.play.blur(); });
-  canvas.addEventListener('pointerdown', (e) => { if (!started()) return toggle(); look.held = true; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { if (look.held) { look.tx = clamp(look.tx + e.movementX * 0.0022, -0.7, 0.7); look.ty = clamp(look.ty + e.movementY * 0.0018, -0.4, 0.4); } });
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { look.held = false; });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (portraitBlocked) return;
+    if (!started()) return toggle();
+    if (look.held) return;
+    look.held = true; look.id = e.pointerId; look.px = e.clientX; look.py = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!look.held || e.pointerId !== look.id) return;
+    let dx = e.clientX - look.px, dy = e.clientY - look.py;
+    look.px = e.clientX; look.py = e.clientY;
+    if (rotated) [dx, dy] = [dy, -dx];
+    look.tx = clamp(look.tx + dx * 0.0022, -0.7, 0.7);
+    look.ty = clamp(look.ty + dy * 0.0018, -0.4, 0.4);
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    canvas.addEventListener(type, (e) => { if (e.pointerId === look.id) { look.held = false; look.id = -1; } });
+  }
 
   function render() {
     const s = walkedAt(t), rise = riseAt(t), l = lightAt(t), u = shared;
@@ -415,7 +479,7 @@ async function main() {
     pass(grade, null);
   }
 
-  let shown = -1, mode = '';
+  let shown = -1;
   function updateUi() {
     const c = CAPTIONS.findIndex(([a, b]) => t >= a && t < b);
     if (c !== shown) {
@@ -423,7 +487,7 @@ async function main() {
       ui.cap.classList.toggle('on', c >= 0);
       if (c >= 0) { ui.name.textContent = CAPTIONS[c][2]; ui.line.textContent = CAPTIONS[c][3]; }
     }
-    const next = [started() ? 'started' : 'poster', t >= END ? 'ended' : playing ? 'playing' : 'paused', t > 24 && t < 65.6 ? 'dark' : 'light'].join(' ');
+    const next = [started() ? 'started' : 'poster', t >= END ? 'ended' : playing ? 'playing' : 'paused', t > 24 && t < 65.6 ? 'dark' : 'light', rotated ? 'rotated' : '', portraitBlocked ? 'portrait-wait' : ''].filter(Boolean).join(' ');
     if (next !== mode) { mode = next; ui.body.className = next; ui.play.textContent = playing ? '暂停' : t >= END ? '再看一遍' : '继续'; }
     const now = chapterNow();
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
@@ -433,6 +497,7 @@ async function main() {
   function tick(now) {
     requestAnimationFrame(tick);
     if (held) return;
+    if (portraitBlocked) { last = now; updateUi(); return; }
     const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now; clock += dt;
     // a computer that cannot keep up gets fewer pixels, never a slower story
     slow = raw < 0.2 ? slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03 : slow;
@@ -449,7 +514,7 @@ async function main() {
   }
   // used by check.py to look at exact moments
   window.__plan = {
-    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ t, playing, scale, calls: renderer.info.render.calls }),
+    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ t, playing, scale, rotated, portraitBlocked, calls: renderer.info.render.calls }),
     hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); },
     release() { held = false; last = performance.now(); },
   };
