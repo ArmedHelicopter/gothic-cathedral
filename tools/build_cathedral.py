@@ -16,13 +16,13 @@ def find_esbuild():
     candidates = [
         os.path.join('node_modules', '.bin', 'esbuild.cmd'),
         os.path.join('node_modules', 'esbuild', 'bin', 'esbuild'),
-        r'E:\_ryanDev\github_front\node_modules\.bin\esbuild.cmd',
     ]
     candidates += glob.glob(
         os.path.expandvars(
             r'%LOCALAPPDATA%\npm-cache\_npx\*\node_modules\@esbuild\win32-x64\esbuild.exe'
         )
     )
+    candidates += sorted(glob.glob(os.path.join('..', 'paseo-*', 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe')))
     for c in candidates:
         if c and os.path.exists(c):
             return c
@@ -143,7 +143,7 @@ html_out = f"""<!doctype html>
       - src/foundation.js      : Enclosed marble sanctuary floor, dais carpet & 2nd-floor mezzanine
       - src/gothicShell.js     : Dollhouse-cut gothic nave, stub ribs & view-faded outer walls
       - src/veiledPainting.js  : Sovereign dais A-frame easel & draped unfinished masterpiece
-      - src/pedestals.js       : 10 flanking Carrara columns, crystal cloches & 3D project icons
+      - src/pedestals.js       : 8 flanking Carrara columns, crystal cloches & 3D project icons
       - src/heroine.js         : Pixel chibi diorama guide (click-to-walk billboard)
       - src/lighting.js        : Cold deep-navy morning sun rays & isolated warm-gold sovereign beam
       - src/postfx.js          : HD-2D tilt-shift DOF, HDR bloom, NaN-safe toning

@@ -902,20 +902,6 @@ export function createCathedralTextures(renderer) {
         }
         break;
       }
-      case 'whu-archway-real': {
-        ctx.fillStyle = '#f4f7ff';
-        for (const cx of [54, 96, 146, 188]) {
-          ctx.fillRect(cx, 76, 14, 124);
-        }
-        ctx.fillRect(88, 68, 80, 22);
-        ctx.fillRect(46, 98, 164, 18);
-        ctx.fillStyle = '#96baf8';
-        ctx.fillRect(40, 92, 176, 8);
-        ctx.fillRect(84, 60, 88, 9);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(36, 198, 184, 10);
-        break;
-      }
       case 'research-loop-emblem': {
         ctx.strokeStyle = '#f2f6ff';
         ctx.lineWidth = 8;
@@ -991,26 +977,6 @@ export function createCathedralTextures(renderer) {
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
-        break;
-      }
-      case 'self-study-emblem': {
-        ctx.strokeStyle = '#f5f8ff';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(128, 114, 52, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = 5;
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(128, 114);
-          ctx.lineTo(128 + Math.cos(a) * 52, 114 + Math.sin(a) * 52);
-          ctx.stroke();
-        }
-        ctx.fillStyle = '#9cc0ff';
-        ctx.fillRect(46, 178, 164, 9);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(46, 194, 164, 7);
         break;
       }
       case 'opencode-auth-emblem':

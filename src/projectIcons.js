@@ -166,33 +166,6 @@ export function createProjectIconSculpture(iconKind, mats) {
       break;
     }
 
-    case 'whu-archway-real': {
-      // Miniature 3D 4-Pillar WHU Stone Archway (国立武汉大学牌坊)
-      for (const px of [-0.145, -0.055, 0.055, 0.145]) {
-        const col = new THREE.BoxGeometry(0.028, 0.24, 0.034);
-        xform(col, [px, -0.02, 0]);
-        lightGeos.push(col);
-      }
-      const lowerLintel = new THREE.BoxGeometry(0.34, 0.032, 0.048);
-      xform(lowerLintel, [0, 0.05, 0]);
-      const midBeam = new THREE.BoxGeometry(0.16, 0.036, 0.044);
-      xform(midBeam, [0, 0.10, 0]);
-      const plinth = new THREE.BoxGeometry(0.36, 0.024, 0.075);
-      xform(plinth, [0, -0.14, 0]);
-      lightGeos.push(lowerLintel, midBeam, plinth);
-
-      const topRoof = new THREE.ConeGeometry(0.105, 0.065, 4);
-      xform(topRoof, [0, 0.155, 0], [0, Math.PI / 4, 0]);
-      topRoof.scale(1.2, 1, 0.65);
-      darkGeos.push(topRoof);
-      for (const sx of [-0.11, 0.11]) {
-        const sideRoof = new THREE.BoxGeometry(0.11, 0.028, 0.064);
-        xform(sideRoof, [sx, 0.085, 0]);
-        darkGeos.push(sideRoof);
-      }
-      break;
-    }
-
     case 'research-loop-emblem': {
       // 3D Tripartite Loop: 3 orbital alabaster spheres connected by silver cycle struts around navy core octo
       const nodes = [
@@ -263,24 +236,6 @@ export function createProjectIconSculpture(iconKind, mats) {
       const backPlate = new THREE.CylinderGeometry(0.14, 0.14, 0.014, 20);
       xform(backPlate, [0, 0, -0.028], [Math.PI / 2, 0, 0]);
       darkGeos.push(backPlate);
-      break;
-    }
-
-    case 'self-study-emblem': {
-      // Miniature 3D Open Marble Codex Book + Floating Silver Rhombus Crystal
-      const spine = new THREE.BoxGeometry(0.026, 0.024, 0.22);
-      xform(spine, [0, -0.08, 0]);
-      darkGeos.push(spine);
-
-      const leftPage = new THREE.BoxGeometry(0.16, 0.022, 0.21);
-      xform(leftPage, [-0.082, -0.05, 0], [0, 0, -0.32]);
-      const rightPage = new THREE.BoxGeometry(0.16, 0.022, 0.21);
-      xform(rightPage, [0.082, -0.05, 0], [0, 0, 0.32]);
-      lightGeos.push(leftPage, rightPage);
-
-      const crystal = new THREE.OctahedronGeometry(0.068, 0);
-      xform(crystal, [0, 0.11, 0], [0.2, 0.4, 0]);
-      silverGeos.push(crystal);
       break;
     }
 

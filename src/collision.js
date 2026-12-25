@@ -28,7 +28,7 @@ export function createInteriorCollider() {
       groundCircles.push({ x: side * 9.2, z: bz, r: 0.92 + R_PLAYER });
     }
   }
-  // 10 Project Pedestals
+  // Project pedestals
   for (const p of PROJECTS) {
     const sign = p.side === 'left' ? -1 : 1;
     groundCircles.push({ x: sign * PEDESTAL_COL_X, z: p.bayZ, r: 0.70 + R_PLAYER });

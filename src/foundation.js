@@ -66,7 +66,7 @@ export function createFoundationComponent(mats) {
 
   const ringGeos = [];
   for (const x of [-5.6, 5.6]) {
-    for (const z of [14.5, 7, -0.5, -8, -15.5]) {
+    for (const z of [14.5, 7, -0.5, -8]) {
       const ring = new THREE.RingGeometry(0.97, 1.10, 64);
       xform(ring, [x, 0.026, z], [-Math.PI / 2, 0, 0]);
       ringGeos.push(ring);

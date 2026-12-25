@@ -689,7 +689,7 @@ body[data-stage='autoplay'] #cathedral-hud {
       - src/foundation.js      : Enclosed marble sanctuary floor, dais carpet & 2nd-floor mezzanine
       - src/gothicShell.js     : Dollhouse-cut gothic nave, stub ribs & view-faded outer walls
       - src/veiledPainting.js  : Sovereign dais A-frame easel & draped unfinished masterpiece
-      - src/pedestals.js       : 10 flanking Carrara columns, crystal cloches & 3D project icons
+      - src/pedestals.js       : 8 flanking Carrara columns, crystal cloches & 3D project icons
       - src/heroine.js         : Pixel chibi diorama guide (click-to-walk billboard)
       - src/lighting.js        : Cold deep-navy morning sun rays & isolated warm-gold sovereign beam
       - src/postfx.js          : HD-2D tilt-shift DOF, HDR bloom, NaN-safe toning
@@ -10779,22 +10779,8 @@ var PROJECTS = [
     url: "https://github.com/ArmedHelicopter/EasyCLIProxyAPI"
   },
   {
-    id: "ArmedHelicopter.github.io",
-    index: "05",
-    name: "ArmedHelicopter.github.io",
-    subtitle: "WHU 2.5D Interactive Diorama",
-    lang: "Three.js",
-    side: "left",
-    bayZ: -15.5,
-    iconKind: "whu-archway-real",
-    hasRealIcon: true,
-    description: "\u96F6\u5916\u90E8\u7F8E\u672F\u4F9D\u8D56\u7684\u7EAF\u4EE3\u7801 Three.js 2.5D HD-2D \u56FD\u7ACB\u6B66\u6C49\u5927\u5B66\u7ACB\u4F53\u6821\u56ED\u4E3B\u9875\uFF1A\u5305\u542B\u77F3\u574A\u3001\u8001\u658B\u820D\u3001\u6A31\u9876\u8001\u56FE\u3001\u4E1C\u6E56\u51CC\u6CE2\u95E8\u4E0E\u9759\u6001\u9634\u5F71\u70D8\u7119\u7BA1\u7EBF\u3002",
-    stack: ["Three.js", "HD-2D", "Zero-Asset Procedural"],
-    url: "https://github.com/ArmedHelicopter/ArmedHelicopter.github.io"
-  },
-  {
     id: "research-loop",
-    index: "06",
+    index: "05",
     name: "research-loop",
     subtitle: "Separation-of-Powers for Research Agents",
     lang: "Python",
@@ -10808,7 +10794,7 @@ var PROJECTS = [
   },
   {
     id: "ai4s-gate",
-    index: "07",
+    index: "06",
     name: "ai4s-gate",
     subtitle: "Deterministic AI4S Middleware",
     lang: "TypeScript",
@@ -10822,7 +10808,7 @@ var PROJECTS = [
   },
   {
     id: "Hankel-Stereo-Purify",
-    index: "08",
+    index: "07",
     name: "Hankel-Stereo-Purify",
     subtitle: "Block-Hankel MSSA Audio Restoration",
     lang: "Python",
@@ -10835,27 +10821,13 @@ var PROJECTS = [
     url: "https://github.com/ArmedHelicopter/Hankel-Stereo-Purify"
   },
   {
-    id: "Self-study",
-    index: "09",
-    name: "Self-study",
-    subtitle: "1881 Tangxu Railway Scrollytelling",
-    lang: "HTML",
-    side: "right",
-    bayZ: -8,
-    iconKind: "self-study-emblem",
-    hasRealIcon: false,
-    description: "\u5173\u4E8E 1881 \u5E74\u5510\u80E5\u94C1\u8DEF\u201C\u9A6C\u62C9\u706B\u8F66\u201D\u73B0\u8C61\u7684\u4EA4\u4E92\u5F0F\u7814\u5B66\u62A5\u544A\uFF1A\u4EE5\u6EDA\u52A8\u53D9\u4E8B\u5256\u6790\u201C\u4E2D\u4F53\u897F\u7528\u201D\u7684\u7ED3\u6784\u6027\u59A5\u534F\u53CA\u5176\u5728\u73B0\u4EE3 AI Agent \u7BA1\u7EBF\u67B6\u6784\u4E2D\u7684\u6295\u5C04\u3002",
-    stack: ["HTML", "Scrollytelling", "Tech Philosophy"],
-    url: "https://github.com/ArmedHelicopter/Self-study"
-  },
-  {
     id: "opencode-meoo-auth",
-    index: "10",
+    index: "08",
     name: "opencode-meoo-auth",
     subtitle: "Browser PKCE Auth & Model Catalog",
     lang: "JavaScript",
     side: "right",
-    bayZ: -15.5,
+    bayZ: -8,
     iconKind: "opencode-auth-emblem",
     hasRealIcon: false,
     description: "OpenCode \u4E0E Magpie \u7684 Meoo \u79D2\u609F\u8BA4\u8BC1\u63D2\u4EF6\uFF1A\u652F\u6301\u6D4F\u89C8\u5668 PKCE \u6388\u6743\u767B\u5F55\u3001\u672C\u5730\u8FDE\u63A5\u6001\u590D\u7528\u3001Service AK \u5207\u6362\u4E0E\u5B9E\u65F6\u6A21\u578B\u76EE\u5F55\u62C9\u53D6\u3002",
@@ -11650,20 +11622,6 @@ function createCathedralTextures(renderer) {
         }
         break;
       }
-      case "whu-archway-real": {
-        ctx.fillStyle = "#f4f7ff";
-        for (const cx of [54, 96, 146, 188]) {
-          ctx.fillRect(cx, 76, 14, 124);
-        }
-        ctx.fillRect(88, 68, 80, 22);
-        ctx.fillRect(46, 98, 164, 18);
-        ctx.fillStyle = "#96baf8";
-        ctx.fillRect(40, 92, 176, 8);
-        ctx.fillRect(84, 60, 88, 9);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(36, 198, 184, 10);
-        break;
-      }
       case "research-loop-emblem": {
         ctx.strokeStyle = "#f2f6ff";
         ctx.lineWidth = 8;
@@ -11738,26 +11696,6 @@ function createCathedralTextures(renderer) {
           else ctx.lineTo(x, y2);
         }
         ctx.stroke();
-        break;
-      }
-      case "self-study-emblem": {
-        ctx.strokeStyle = "#f5f8ff";
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(128, 114, 52, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = 5;
-        for (let i = 0; i < 8; i++) {
-          const a = i / 8 * Math.PI * 2;
-          ctx.beginPath();
-          ctx.moveTo(128, 114);
-          ctx.lineTo(128 + Math.cos(a) * 52, 114 + Math.sin(a) * 52);
-          ctx.stroke();
-        }
-        ctx.fillStyle = "#9cc0ff";
-        ctx.fillRect(46, 178, 164, 9);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(46, 194, 164, 7);
         break;
       }
       case "opencode-auth-emblem":
@@ -12864,7 +12802,7 @@ function createFoundationComponent(mats) {
   wireSourceGeos.push(bandGeo.clone());
   const ringGeos = [];
   for (const x of [-5.6, 5.6]) {
-    for (const z2 of [14.5, 7, -0.5, -8, -15.5]) {
+    for (const z2 of [14.5, 7, -0.5, -8]) {
       const ring = new ed(0.97, 1.1, 64);
       xform(ring, [x, 0.026, z2], [-Math.PI / 2, 0, 0]);
       ringGeos.push(ring);
@@ -13982,30 +13920,6 @@ function createProjectIconSculpture(iconKind, mats) {
       darkGeos.push(centerGem);
       break;
     }
-    case "whu-archway-real": {
-      for (const px2 of [-0.145, -0.055, 0.055, 0.145]) {
-        const col = new ks(0.028, 0.24, 0.034);
-        xform(col, [px2, -0.02, 0]);
-        lightGeos.push(col);
-      }
-      const lowerLintel = new ks(0.34, 0.032, 0.048);
-      xform(lowerLintel, [0, 0.05, 0]);
-      const midBeam = new ks(0.16, 0.036, 0.044);
-      xform(midBeam, [0, 0.1, 0]);
-      const plinth = new ks(0.36, 0.024, 0.075);
-      xform(plinth, [0, -0.14, 0]);
-      lightGeos.push(lowerLintel, midBeam, plinth);
-      const topRoof = new mu(0.105, 0.065, 4);
-      xform(topRoof, [0, 0.155, 0], [0, Math.PI / 4, 0]);
-      topRoof.scale(1.2, 1, 0.65);
-      darkGeos.push(topRoof);
-      for (const sx of [-0.11, 0.11]) {
-        const sideRoof = new ks(0.11, 0.028, 0.064);
-        xform(sideRoof, [sx, 0.085, 0]);
-        darkGeos.push(sideRoof);
-      }
-      break;
-    }
     case "research-loop-emblem": {
       const nodes = [
         [0, 0.15, 0],
@@ -14068,20 +13982,6 @@ function createProjectIconSculpture(iconKind, mats) {
       const backPlate = new pu(0.14, 0.14, 0.014, 20);
       xform(backPlate, [0, 0, -0.028], [Math.PI / 2, 0, 0]);
       darkGeos.push(backPlate);
-      break;
-    }
-    case "self-study-emblem": {
-      const spine = new ks(0.026, 0.024, 0.22);
-      xform(spine, [0, -0.08, 0]);
-      darkGeos.push(spine);
-      const leftPage = new ks(0.16, 0.022, 0.21);
-      xform(leftPage, [-0.082, -0.05, 0], [0, 0, -0.32]);
-      const rightPage = new ks(0.16, 0.022, 0.21);
-      xform(rightPage, [0.082, -0.05, 0], [0, 0, 0.32]);
-      lightGeos.push(leftPage, rightPage);
-      const crystal = new td(0.068, 0);
-      xform(crystal, [0, 0.11, 0], [0.2, 0.4, 0]);
-      silverGeos.push(crystal);
       break;
     }
     case "opencode-auth-emblem":
