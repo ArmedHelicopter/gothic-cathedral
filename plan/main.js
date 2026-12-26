@@ -457,6 +457,15 @@ async function main() {
     canvas.addEventListener(type, (e) => { if (e.pointerId === look.id) { look.held = false; look.id = -1; } });
   }
 
+  // the story is longer than most phones wait before they switch the screen off
+  let awake = null;
+  function keepAwake() {
+    if (awake) { awake.release().catch(() => {}); awake = null; }
+    if (!playing || document.hidden || !navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then((lock) => { if (playing && !awake) awake = lock; else lock.release().catch(() => {}); }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+
   function render() {
     const s = walkedAt(t), rise = riseAt(t), l = lightAt(t), u = shared;
     u.uT.value = rise; u.uBaked.value = smooth(0.985, 1, rise); u.uTime.value = clock;
@@ -512,6 +521,7 @@ async function main() {
       cl.toggle('ended', isEnded); cl.toggle('playing', !isEnded && playing); cl.toggle('paused', !isEnded && !playing);
       cl.toggle('dark', isDark); cl.toggle('light', !isDark);
       ui.play.textContent = playing ? '暂停' : isEnded ? '再看一遍' : '继续';
+      keepAwake();
     }
     const now = chapterNow();
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
@@ -542,7 +552,7 @@ async function main() {
       const raw = (now - last) / 1000, dt = Math.min(raw, 0.05); last = now; clock += dt;
       // a computer that cannot keep up gets fewer pixels, never a slower story
       slow = raw < 0.2 ? slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03 : slow;
-      if (slow > 0.7 && scale > 0.5 && clock > 3) { scale *= 0.8; slow = 0; resize(); }
+      if (slow > 0.7 && scale > (coarse ? 0.7 : 0.5) && clock > 3) { scale *= 0.8; slow = 0; resize(); }
       intro = Math.min(1, intro + dt / 3.4);
       if (jump) {
         jump.at += dt / jump.long;

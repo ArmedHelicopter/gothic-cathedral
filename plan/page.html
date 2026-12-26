@@ -120,9 +120,8 @@ body.failed #rotate { display: none !important; }
   var watchdog = null;
   var ua = navigator.userAgent || '';
   var isWeChat = /MicroMessenger/i.test(ua);
-  var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
-    (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches)) ||
-    /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua);
+  // phones and tablets only: a PC with a touch screen, or a classroom display, keeps the full quality. An iPad calls itself a Mac.
+  var isTouch = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var state = { w: 1, h: 1, rotated: false, portraitBlocked: false, isTouch: isTouch };
 
   if (loadTitle && document.readyState === 'loading') loadTitle.textContent = '图纸下载中…';
@@ -158,8 +157,10 @@ body.failed #rotate { display: none !important; }
     }
   }
   window.__planFail = fail;
-  window.addEventListener('error', function (ev) { fail(ev.error || ev.message || 'Script error'); });
-  window.addEventListener('unhandledrejection', function (ev) { fail(ev.reason || 'Unhandled promise rejection'); });
+  // once the scene runs, a stray error from an in-app browser or an extension must not cover it; the draw loop reports its own
+  function stray(err) { if (!document.body.classList.contains('ready')) fail(err); }
+  window.addEventListener('error', function (ev) { stray(ev.error || ev.message || 'Script error'); });
+  window.addEventListener('unhandledrejection', function (ev) { stray(ev.reason || 'Unhandled promise rejection'); });
 
   function viewport() {
     var w = window.innerWidth || document.documentElement.clientWidth || 1;

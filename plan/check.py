@@ -54,6 +54,49 @@ def drive(page, problems):
     expect('R returns to the drawing', state()['t'] == 0 and not state()['playing'])
 
 
+def phone(browser, problems):
+    """A phone held upright gets the prompt and can be turned by the button; a PC with a touch screen is not a phone."""
+    fake = '''window.awake = 0; window.samples = [];
+      Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { awake++; return { release: async () => { awake--; } }; } } });
+      const gl = WebGL2RenderingContext.prototype, f = gl.renderbufferStorageMultisample;
+      gl.renderbufferStorageMultisample = function (a, n, ...b) { samples.push(n); return f.call(this, a, n, ...b); };'''
+    agent = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36'
+
+    def expect(what, ok):
+        if not ok:
+            problems.append(f"phone: {what}, got {page.evaluate('({ ...__plan.state(), awake, samples, body: document.body.className })')}")
+
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, user_agent=agent)
+    page.add_init_script(fake)
+    page.goto(PAGE.as_uri())
+    page.wait_for_function('window.__plan', timeout=20000)
+    expect('upright shows the prompt', page.locator('#rotate').is_visible())
+    page.locator('#enter-landscape').tap()
+    page.wait_for_timeout(900)
+    expect('the button turns the page', page.evaluate('__plan.state().rotated') and not page.locator('#rotate').is_visible())
+    page.touchscreen.tap(195, 422)
+    page.wait_for_timeout(500)
+    expect('a tap starts the story and keeps the screen on', page.evaluate('__plan.state().playing && awake === 1'))
+    page.evaluate("void setTimeout(() => { throw new Error('stray') }, 0)")
+    page.wait_for_timeout(200)
+    expect('a stray error does not cover the scene', not page.locator('#failed').is_visible())
+    page.evaluate("document.getElementById('play').click()")
+    page.wait_for_timeout(300)
+    expect('pausing lets the screen sleep', page.evaluate('!__plan.state().playing && awake === 0'))
+    page.evaluate('() => document.fullscreenElement && document.exitFullscreen()')
+    page.set_viewport_size({'width': 844, 'height': 390})
+    page.wait_for_timeout(500)
+    expect('turning the phone itself works', page.evaluate('!__plan.state().rotated && !__plan.state().portraitBlocked'))
+    page.close()
+
+    page = browser.new_page(viewport={'width': 1600, 'height': 900}, has_touch=True)
+    page.add_init_script(fake)
+    page.goto(PAGE.as_uri())
+    page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
+    expect('a touch PC keeps smooth edges and the keyboard hint', page.evaluate("samples.includes(4) && document.getElementById('start').textContent.includes('空格')"))
+    page.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True, type=Path)
@@ -93,6 +136,7 @@ def main():
                     sheet.paste(s, (800 * (i % 2), s.height * (i // 2)))
                 sheet.save(args.out / f'sheet{k // 6}.png')
             drive(page, problems)
+            phone(browser, problems)
             if args.play:
                 page.wait_for_timeout(300)
                 page.keyboard.press('Space')
