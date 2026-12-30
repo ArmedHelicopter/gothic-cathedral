@@ -57,6 +57,21 @@ function W(s, h = 0) {
 
 // ---- timeline ----------------------------------------------------------------------------------------------
 const END = 72;
+const round = (v) => Math.round(v * 100) / 100;
+const exp = { line: 0.72, samples: [0.48, 0.61, 0.52, 0.66, 0.55, 0.54], mean: 0.56, seen: false, past: [], adjusting: false, shake: -1 };
+const holds = () => exp.mean >= exp.line;
+const height = (v) => mix(0.75, 2.6, (v - 0.4) / 0.6);
+const lands = (i) => 31.8 + i * 0.42;
+function restart() {
+  if (!exp.seen) return;
+  exp.past = [{ line: exp.line, mean: exp.mean }, ...exp.past].slice(0, 3);
+  exp.samples = exp.samples.map(() => round(clamp(0.58 + 0.08 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()), 0.4, 0.8)));
+  exp.mean = Math.round(exp.samples.reduce((a, b) => a + Math.round(b * 100), 0) / 6) / 100; // in whole hundredths, or the order of the samples could pick the door
+  exp.seen = false;
+}
+const road = new THREE.CatmullRomCurve3([L(14.2), L(15.1, -1.6), L(15.6, -3), L(16.6, -5.2), L(18.4, -8)]);
+const progress = (t) => clamp((t - 46.4) / 5.6);
+const outside = (t) => road.getPointAt(progress(t));
 const CHAPTERS = [0, 11, 24, 38, 50, 63].map((t) => ({ t }));
 const CAPTIONS = [[3.0, 8.4], [14.8, 21.0], [28.4, 35.0], [40.6, 47.0], [51.5, 61.5], [69.0, 99.0]];
 const WALK_KEYS = [[9.6, 0], [15.4, marks.circle], [20.4, marks.circle], [27.2, marks.cell], [35.4, marks.cell], [42.0, marks.fork], [46.4, marks.fork], [49.6, marks.bridge], [61.6, marks.landing], [64.4, marks.home]];
@@ -142,7 +157,15 @@ function cameraAt(t) {
   let view = null;
   for (const [t0, t1, shot] of SHOTS) {
     if (t < t0) break;
-    const v = shot(t, s), k = t1 > t0 ? smooth(t0, t1, t) : 1;
+    let v = shot(t, s);
+    if (holds() && t0 === 45.6) v = { p: L(11.4, -4, 15), q: L(16.2, -2.6), fov: 44 };
+    if (holds() && t0 === 48.4) {
+      // low beside her first, then up over the wall until the word on the paper can be read
+      const b = smooth(53.6, 57.6, t), k = smooth(58.4, 62, t);
+      const o = orbit(V3(mix(16.2, 15.6, b), 0.65, mix(-10.6, -11, b)), mix(104, 90, smooth(49, 54, t)) - 36 * b, mix(34, 56, b), mix(8, 9, b), mix(50, 40, b));
+      v = { p: o.p.lerp(v.p, k), q: o.q.lerp(v.q, k), fov: mix(o.fov, v.fov, k) };
+    }
+    const k = t1 > t0 ? smooth(t0, t1, t) : 1;
     view = !view || k >= 1 ? v : { p: view.p.lerp(v.p, k), q: view.q.lerp(v.q, k), fov: mix(view.fov, v.fov, k) };
   }
   return view;
@@ -279,7 +302,7 @@ async function main() {
     uPalette: U(palette), uPaper: U(palette[0]), uDay: U(light(day)), uNightMap: U(light(night)), uSunMap: U(light(sun)), uInk: U(ink),
     uScale: U(new THREE.Vector2(...DATA.scale)), uRes: U(new THREE.Vector2(1, 1)), uCircle: U(new THREE.Vector2(...circle)),
     uInkRect: U(new THREE.Vector4(...INK)), uAxis: U(new THREE.Vector4(...axis)), uToSun: U(toSun), uEye: U(V3(0, 0, 0)), uWalker: U(V3(0, 0, 0)),
-    uGlow: U(0), uGlowColour: U(V3(2.6, 1.42, 0.42)), uWet: U(0), uNight: U(0), uStars: U(0),
+    uGlow: U(0), uWord: U(0), uGlowColour: U(V3(2.6, 1.42, 0.42)), uWet: U(0), uNight: U(0), uStars: U(0),
     uSunLight: U(V3(0, 0, 0)), uSkyLight: U(V3(0, 0, 0)), uNightSky: U(V3(...DATA.nightSky)), uZenith: U(V3(0, 0, 0)),
     uShadow: U(null), uShadowMatrix: U(new THREE.Matrix4()), uSlit: U(new THREE.Vector4(...DATA.slit)), uDrift: U(new THREE.Vector2(...DATA.drift)), uBeam: U(0),
   };
@@ -321,6 +344,43 @@ async function main() {
   const gate = add(scene, new THREE.BoxGeometry(0.16, 2.7, 1.72), shader(S.gateVert, S.gateFrag, { uColour: U(V3(0.02, 0.03, 0.05)) }));
   gate.rotation.y = -Math.atan2(axis[1], axis[0]);
 
+  const doors = [-1, 1].map((side) => {
+    const group = new THREE.Group();
+    group.position.copy(L(15.6, 3 * side));
+    group.rotation.y = gate.rotation.y - Math.atan2(-side * 6.3, 12.2);
+    for (let i = -5; i <= 5; i++) {
+      const bar = add(group, new THREE.BoxGeometry(0.054, 2.7, 0.065), gate.material);
+      bar.position.set(i * 0.174, 1.35, 0);
+    }
+    scene.add(group);
+    return group;
+  });
+  const gold = shader(S.gateVert, S.gateFrag, { uColour: U(V3(3.3, 1.6, 0.35)) });
+  const cross = add(scene, new THREE.BoxGeometry(1.12, 0.1, 1.06), shader(S.gateVert, S.gateFrag, { uColour: U(V3(2.4, 0.8, 0.1)) }));
+  cross.rotation.y = gate.rotation.y;
+  const points = exp.samples.map(() => add(scene, new THREE.SphereGeometry(0.083, 12, 8), gold));
+  const result = add(scene, new THREE.BoxGeometry(0.06, 0.055, 1.12), gold);
+  result.rotation.y = gate.rotation.y + 0.67;
+  function measure(t, shake) {
+    cross.visible = t >= 9 && t < 64;
+    cross.position.copy(L(4.5, -2.3, height(exp.line) + shake));
+    const join = smooth(34.2, 35, t);
+    const beamAt = (y, offset) => L(DATA.slit[0] + DATA.drift[0] * (5.6 - y) - 2.75 * (5.6 - y) / 4.4, DATA.slit[1] + DATA.drift[1] * (5.6 - y) + offset, y);
+    const centre = beamAt(height(exp.mean), -1.05);
+    points.forEach((m, i) => {
+      m.visible = t >= lands(i) - 0.6 && t < 35;
+      const y = mix(5.6, height(exp.samples[i]), 1 - clamp((lands(i) - t) / 0.6) ** 2);
+      m.position.copy(beamAt(y, -1.75 + i * 0.26)).lerp(centre, join);
+    });
+    result.visible = t >= 34.2 && t < 39;
+    result.position.copy(centre);
+    result.scale.z = Math.max(0.01, join);
+    doors.forEach((d, i) => {
+      d.visible = t >= 8 && t < 64;
+      d.position.y = i === Number(!holds()) ? -2.8 * smooth(45, 46.2, t) : -2.8 * smooth(62, 63.8, t);
+    });
+  }
+
   const additive = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthWrite: false };
   const beam = add(scene, new THREE.BoxGeometry(7.96, 5.56, 7.96), shader(S.beamVert, S.beamFrag, {}, { ...additive, side: THREE.BackSide }), 5);
   beam.position.copy(L(0, 0, 2.8)); beam.rotation.y = gate.rotation.y;
@@ -341,12 +401,14 @@ async function main() {
   let flip = 1;
   const right = V3(0, 0, 0);
   function placeHeroine(t, s, clock) {
-    const here = W(s), ahead = W(s + 0.1), moving = Math.abs(walkedAt(t + 0.05) - walkedAt(t - 0.05)) > 0.02;
+    const pass = holds() && t >= 46.4;
+    const here = pass ? outside(t) : W(s), ahead = pass ? outside(t + 0.1) : W(s + 0.1);
+    const moving = pass ? t < 52 : Math.abs(walkedAt(t + 0.05) - walkedAt(t - 0.05)) > 0.02;
     const speed = (walkedAt(t + 0.05) - walkedAt(t - 0.05)) / 0.1;
     const show = smooth(8.6, 9.6, t) * (1 - smooth(64.6, 66, t));
     sprite.visible = mirrorSprite.visible = show > 0.01;
     shared.uWalker.value.copy(here);
-    const name = moving ? (speed > 2.6 ? 'run' : 'walk') : t > 15 && t < 21 ? 'read' : t > 27 && t < 47 ? 'look' : 'idle';
+    const name = pass ? moving ? 'walk' : t < 56 ? 'victory' : 'idle' : moving ? (speed > 2.6 ? 'run' : 'walk') : t > 15 && t < 21 ? 'read' : t > 27 && t < 47 ? 'look' : 'idle';
     const anim = animations[name], f = anim.frames[Math.floor(clock * 1000 / anim.ms) % anim.frames.length];
     spriteU.uCell.value.set((f % columns) / columns, 1 - (Math.floor(f / columns) + 1) / rows, 1 / columns, 1 / rows);
     spriteU.uShow.value = show;
@@ -356,7 +418,7 @@ async function main() {
       if (Math.abs(side) > 0.012) flip = Math.sign(side);
     }
     spriteU.uFlip.value = flip;
-    sprite.position.set(here.x, here.y + 0.05, here.z);
+    sprite.position.set(here.x, here.y + (pass ? 0.04 : 0.05), here.z);
     sprite.rotation.set(0, yaw, 0);
     sprite.updateMatrix();
     // her own shadow: the sprite slid along the sun onto the floor
@@ -365,7 +427,8 @@ async function main() {
       .multiply(new THREE.Matrix4().makeRotationY(Math.atan2(toSun.x, toSun.z)));
     mirrorSprite.matrix.makeScale(1, -1, 1).multiply(sprite.matrix);
     // light around her, from the baked probes
-    const g = clamp(indexAt(s) / 8, 0, probe.length / 7 - 1.001), i = Math.floor(g), at = (c) => mix(probe[7 * i + c], probe[7 * i + 7 + c], g - i);
+    const blend = pass ? smooth(47.4, 49.6, t) : 0;
+    const g = clamp(indexAt(mix(s, marks.bridge, blend)) / 8, 0, probe.length / 7 - 1.001), i = Math.floor(g), at = (c) => mix(probe[7 * i + c], probe[7 * i + 7 + c], g - i);
     const vis = at(6), out = sprite.material.uniforms.uLight.value;
     ['x', 'y', 'z'].forEach((c, j) => {
       out[c] = 0.045 + at(j) * 1.5 * shared.uSkyLight.value[c] / DATA.sky[j] + shared.uSunLight.value[c] * vis * 0.6 + at(3 + j) * shared.uNight.value * 1.1;
@@ -389,6 +452,7 @@ async function main() {
   const camera = new THREE.PerspectiveCamera(30, 1, 0.12, 420);
   let scale = 1, rotated = false, portraitBlocked = false;
   function resize(st = layout.state) {
+    if (rotated !== st.rotated || st.portraitBlocked) finish();
     rotated = st.rotated;
     portraitBlocked = st.portraitBlocked;
     const w = st.w, h = st.h;
@@ -400,7 +464,6 @@ async function main() {
     shared.uRes.value.set(W_, H); dust.material.uniforms.uPx.value = H;
     aspect = w / h;
   }
-  layout.subscribe(resize);
 
   // ---- playing -----------------------------------------------------------------------------------------------
   const ui = { body: document.body, cap: document.getElementById('caption'), name: document.getElementById('cap-name'), line: document.getElementById('cap-line'), nav: document.getElementById('chapters'), play: document.getElementById('play') };
@@ -412,12 +475,93 @@ async function main() {
     b.type = 'button'; b.addEventListener('click', () => { go(i); b.blur(); });
     ui.nav.append(b); c.button = b;
   });
+  const ruler = document.getElementById('scale'), grip = ruler.querySelector('#grip'), readout = ruler.querySelector('#result');
+  const mark = (v, cls = '') => {
+    const m = document.createElement('i');
+    m.className = cls;
+    m.style.bottom = 100 * (v - 0.4) / 0.6 + '%';
+    ruler.append(m);
+    return m;
+  };
+  for (let i = 4; i <= 10; i++) mark(i / 10);
+  const dots = exp.samples.map(v => mark(v, 'dot'));
+  let past = null, drag = null, until = 0;
+  function finish(wait = false) {
+    const id = drag?.id;
+    drag = null;
+    if (id !== undefined && grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
+    until = wait && exp.adjusting ? performance.now() + 1200 : 0;
+    exp.adjusting = !!until;
+  }
+  function setLine(value) {
+    if (t >= 20.4 || t < 14 || jump) return;
+    const next = round(clamp(value, 0.5, 1));
+    if (next !== exp.line) restart(); // whoever has seen the result does not get to move the line under it
+    exp.line = next;
+    exp.adjusting = true;
+    until = performance.now() + 1200;
+    drawScale(0);
+  }
+  const change = (v) => { if (t >= 20.4) exp.shake = clock; else setLine(v); };
+  grip.onpointerdown = (e) => {
+    if (drag || jump) return;
+    grip.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, start: rotated ? -e.clientX : e.clientY, value: exp.line };
+    change(exp.line);
+  };
+  grip.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dy = (rotated ? -e.clientX : e.clientY) - drag.start;
+    change(drag.value - dy * 0.6 / ruler.clientHeight);
+  };
+  grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) finish(true);
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); });
+  function drawScale(shake) {
+    ruler.hidden = t < 14 || t >= 47.5;
+    if (ruler.hidden) return;
+    ruler.style.opacity = smooth(14, 14.6, t) * (1 - smooth(46.8, 47.5, t));
+    const label = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    const value = exp.line.toFixed(2);
+    grip.setAttribute('aria-label', tr('pass'));
+    grip.setAttribute('aria-valuenow', value);
+    grip.setAttribute('aria-readonly', t >= 20.4);
+    grip.style.bottom = (height(exp.line) + shake - 0.75) / 1.85 * 100 + '%';
+    label(grip, tr('pass') + ' ' + value);
+    label(ruler.querySelector('#hint'), tr(t < 20.4 ? 'drag' : 'lock'));
+    label(ruler.querySelector('#demo'), tr('demo'));
+    const guess = ruler.querySelector('#guess');
+    label(guess, tr('guess') + ' 0.50');
+    guess.hidden = t >= 34.2 && Math.abs(exp.mean - 0.5) < 0.08;
+    ruler.classList.toggle('open', t < 20.4);
+    if (past !== exp.past) {
+      past = exp.past;
+      ruler.querySelectorAll('.past').forEach(m => m.remove());
+      past.forEach(({ line, mean }) => {
+        mark(line, 'past').style.cssText += ';opacity:.35;background:var(--gold);width:24px';
+        mark(mean, 'past').style.opacity = .35;
+      });
+    }
+    label(ruler.querySelector('#last'), past.length ? tr('last') + ' ' + past[0].line.toFixed(2) + ' / ' + past[0].mean.toFixed(2) : '');
+    dots.forEach((m, i) => {
+      m.hidden = t < lands(i) || t >= 35;
+      m.style.bottom = (exp.samples[i] - 0.4) / 0.6 * 100 + '%';
+      m.style.left = 2 - i * 5 + 'px';
+    });
+    readout.hidden = t < 34.2;
+    readout.style.bottom = (exp.mean - 0.4) / 0.6 * 100 + '%';
+    readout.style.opacity = smooth(34.2, 35, t);
+    label(readout, tr('result') + ' ' + exp.mean.toFixed(2));
+  }
   function toggle() {
+    finish();
     intro = 1;
-    if (t >= END) { t = 0; playing = true; } else playing = !playing;
+    if (t >= END) { restart(); t = 0; playing = true; } else playing = !playing;
     jump = null;
   }
   function go(i) {
+    finish();
     intro = 1;
     const to = CHAPTERS[clamp(i, 0, CHAPTERS.length - 1)].t;
     jump = { from: t, to: to || 0, at: 0, long: clamp(Math.abs(to - t) / 9, 0.6, 1.8) };
@@ -427,7 +571,8 @@ async function main() {
   addEventListener('keydown', (e) => {
     if (portraitBlocked || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if (k === ' ' || k === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; toggle(); }
+    if ((k === 'ArrowUp' || k === 'ArrowDown') && !ruler.hidden && !jump) change(exp.line + (k === 'ArrowUp' ? 0.01 : -0.01));
+    else if (k === ' ' || k === 'Enter') { if (document.activeElement?.tagName === 'BUTTON') return; toggle(); }
     else if (k === 'ArrowRight' || k === 'PageDown') { if (t === 0 && !jump) toggle(); else if (chapterNow() < CHAPTERS.length - 1) go(chapterNow() + 1); }
     else if (k === 'ArrowLeft' || k === 'PageUp') go(chapterNow() - 1);
     else if (k === 'r' || k === 'R' || k === 'Home') go(0);
@@ -484,6 +629,11 @@ async function main() {
 
     const shut = smooth(29.9, 31.1, t) * (t < 60 ? 1 : 0);
     gate.visible = shut > 0; gate.position.copy(L(-4.5, 0, 1.35 + 2.7 * (1 - shut) ** 1.6));
+    const age = clock - exp.shake;
+    const shake = age >= 0 && age < 0.35 ? 0.07 * Math.sin(age * 52) * (1 - age / 0.35) : 0;
+    u.uWord.value = holds() ? smooth(50.8, 52.6, t) * (1 - smooth(62, 64, t)) : 0;
+    measure(t, shake);
+    drawScale(shake);
     placeHeroine(t, s, clock);
 
     if (rise > 0 && u.uBaked.value < 1) { renderer.setRenderTarget(shadowTarget); renderer.render(shadowScene, sunCamera); }
@@ -504,8 +654,9 @@ async function main() {
   let shown = -1, mode = '';
   function updateCaption() {
     if (shown < 0) return;
-    ui.name.textContent = tr('heading')[shown];
-    ui.line.textContent = tr('line')[shown];
+    const success = shown === 4 && holds();
+    ui.name.textContent = success ? tr('success') : tr('heading')[shown];
+    ui.line.textContent = success ? tr('successLine') : tr('line')[shown];
   }
   function updatePlay() {
     ui.play.textContent = tr(playing ? 'pause' : t >= END ? 'replay' : 'resume');
@@ -528,6 +679,8 @@ async function main() {
       updatePlay();
       keepAwake();
     }
+    const fifth = exp.seen && holds() ? tr('successChapter') : tr('chapter')[4];
+    if (CHAPTERS[4].button.textContent !== fifth) CHAPTERS[4].button.textContent = fifth;
     const now = chapterNow();
     CHAPTERS.forEach((x, i) => { if ((x.button.getAttribute('aria-current') === 'step') !== (i === now)) x.button.setAttribute('aria-current', i === now ? 'step' : 'false'); });
   }
@@ -559,11 +712,13 @@ async function main() {
       slow = raw < 0.2 ? slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03 : slow;
       if (slow > 0.7 && scale > (coarse ? 0.7 : 0.5) && clock > 3) { scale *= 0.8; slow = 0; resize(); }
       intro = Math.min(1, intro + dt / 3.4);
+      if (exp.adjusting && !drag && now >= until) finish();
       if (jump) {
         jump.at += dt / jump.long;
         t = mix(jump.from, jump.to, smooth(0, 1, jump.at));
-        if (jump.at >= 1) { t = jump.to; jump = null; }
-      } else if (playing) { t = Math.min(END, t + Math.min(raw, 0.1)); if (t >= END) playing = false; }
+        if (jump.at >= 1) { t = jump.to; jump = null; if (t <= 11) restart(); }
+      } else if (playing && !exp.adjusting) { t = Math.min(END, t + Math.min(raw, 0.1)); if (t >= END) playing = false; }
+      if (t >= 31.2) exp.seen = true;
       if (!look.held) { look.tx *= 1 - 1.6 * dt; look.ty *= 1 - 1.6 * dt; }
       look.x += (look.tx - look.x) * Math.min(1, dt * 9); look.y += (look.ty - look.y) * Math.min(1, dt * 9);
       render(); updateUi(); markReady();
@@ -577,7 +732,9 @@ async function main() {
   lang.subscribe((next) => {
     CHAPTERS.forEach((c, i) => { c.button.textContent = tr('chapter')[i]; });
     updateCaption();
+    updateUi();
     updatePlay();
+    drawScale(0);
     if (inkLang !== next) {
       inkLang = next;
       drawInk(sheet);
@@ -587,10 +744,12 @@ async function main() {
   });
   // used by check.py to look at exact moments
   window.__plan = {
-    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ lang: lang.get(), t, playing, scale, rotated, portraitBlocked, ready, calls: renderer.info.render.calls }),
-    hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); markReady(); },
+    set: setLine,
+    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ ...exp, holds: holds(), position: sprite.position.toArray(), lang: lang.get(), t, playing, scale, rotated, portraitBlocked, ready, calls: renderer.info.render.calls }),
+    hold(at, draw = 1) { finish(); held = true; t = at; if (t >= 31.2) exp.seen = true; intro = draw; clock = at; jump = null; render(); updateUi(); markReady(); },
     release() { held = false; last = performance.now(); },
   };
+  layout.subscribe(resize);
   layout.subscribe(() => paintFirst());
   requestAnimationFrame(tick);
 }

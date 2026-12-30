@@ -54,6 +54,88 @@ def drive(page, problems):
     expect('R returns to the drawing', state()['t'] == 0 and not state()['playing'])
 
 
+def experiment(page, problems):
+    state = lambda: page.evaluate('__plan.state()')
+    grip = page.locator('#grip')
+    mouse = page.mouse
+
+    def expect(what, ok):
+        if not ok:
+            problems.append(f'experiment: {what}, got {state()}')
+
+    def start(t):
+        page.evaluate('t => { __plan.hold(t); __plan.release() }', t)
+        box = grip.bounding_box()
+        x, y = box['x'] + 20, box['y'] + 22
+        mouse.move(x, y)
+        mouse.down()
+        return x, y
+
+    expect('first run', state()['samples'] == [.48, .61, .52, .66, .55, .54] and state()['mean'] == .56)
+    for t in (0, 72):  # nothing of it on the untouched sheet
+        page.evaluate('t => __plan.hold(t)', t)
+        expect('untouched', not grip.is_visible() and not state()['holds'])
+    page.evaluate('__plan.hold(53)')
+    expect('loop', state()['position'][1] > 2 and page.locator('#cap-name').inner_text() == '循环')
+    page.evaluate('__plan.hold(17); __plan.release()')
+    page.keyboard.press('Space')
+    before = state()
+    x, y = start(17)
+    expect('a touch alone keeps the run', state()['samples'] == before['samples'] and not state()['past'])
+    before['t'] = state()['t']
+    mouse.move(x, y + 45)
+    expect('drag down', 0.5 <= state()['line'] < before['line'])
+    # 53 s has been on screen: moving the line now must cost the old samples
+    expect('no moving the line under a known result', len(state()['past']) == 1 and not state()['seen'] and state()['samples'] != before['samples'])
+    mouse.move(x, y + 350)
+    page.wait_for_timeout(150)
+    expect('frozen while dragging', state()['line'] == 0.5 and state()['playing'] and state()['t'] == before['t'])
+    mouse.up()
+    page.wait_for_timeout(500)
+    expect('still frozen', state()['playing'] and state()['t'] == before['t'])
+    page.wait_for_timeout(1000)
+    expect('resumes', state()['playing'] and state()['t'] > before['t'])
+    x, y = start(32)
+    mouse.move(x, y - 55)
+    page.keyboard.press('ArrowUp')
+    page.wait_for_timeout(150)
+    expect('locked', state()['line'] == 0.5 and state()['t'] > 32.1 and not state()['adjusting'])
+    mouse.up()
+    for cancel in ('pointercancel', 'Space'):
+        x, y = start(17)
+        a = state()
+        expect(f'{cancel}: the drag is on', a['adjusting'])
+        if cancel == 'Space':
+            page.keyboard.press('Space')
+            expect('Space wins at once', state()['playing'] != a['playing'] and not state()['adjusting'])
+        else:
+            grip.dispatch_event(cancel, {'pointerId': 1})
+        mouse.move(x, y - 60)
+        expect(f'{cancel} lets go of the bar', state()['line'] == a['line'])
+        mouse.up()
+        page.wait_for_timeout(1300)
+        expect(cancel, not state()['adjusting'])
+    page.reload()
+    page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
+    page.add_style_tag(content='* { transition: none !important; }')
+    page.evaluate('__plan.hold(17); __plan.set(.56)')
+    expect('equality counts', state()['holds'])
+    page.evaluate('__plan.set(.52); __plan.hold(53)')
+    a = state()
+    frame = np.asarray(Image.open(io.BytesIO(page.screenshot())))
+    expect('pass door', a['holds'] and a['position'][2] < -10 and page.locator('#cap-name').inner_text() == '成立'
+           and frame.std() > 4 and frame.mean() > 8)
+    page.evaluate('__plan.release()')
+    page.locator('#chapters button').nth(1).click()
+    page.wait_for_timeout(1950)
+    b = state()
+    expect('new run', len(b['past']) == 1 and b['samples'] != a['samples'] and not b['seen'] and b['line'] == .52)
+    page.evaluate('__plan.hold(43); __plan.release()')
+    page.keyboard.press('PageUp')
+    page.wait_for_timeout(1950)
+    expect('same run', state()['samples'] == b['samples'] and state()['past'] == b['past'])
+
+
 def phone(browser, problems):
     """A phone held upright gets the prompt and can be turned by the button; a PC with a touch screen is not a phone."""
     fake = '''window.awake = 0; window.samples = [];
@@ -92,6 +174,13 @@ def phone(browser, problems):
     page.wait_for_timeout(300)
     expect('pausing lets the screen sleep', page.evaluate('!__plan.state().playing && awake === 0'))
     page.evaluate('() => document.fullscreenElement && document.exitFullscreen()')
+    page.evaluate('__plan.hold(17); __plan.release()')
+    box = page.locator('#grip').bounding_box()
+    x, y = box['x'] + 22, box['y'] + 20
+    session = page.context.new_cdp_session(page)
+    for kind, points in [('touchStart', [dict(x=x, y=y)]), ('touchMove', [dict(x=x + 50, y=y)]), ('touchEnd', [])]:
+        session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=points))
+    expect('rotated drag', page.evaluate('__plan.state().line > .72 && !__plan.state().playing'))
     page.set_viewport_size({'width': 844, 'height': 390})
     page.wait_for_timeout(500)
     expect('turning the phone itself works', page.evaluate('!__plan.state().rotated && !__plan.state().portraitBlocked'))
@@ -148,8 +237,8 @@ def live_switch(page, expect):
            and page.locator('#cap-line').inner_text() == 'The rules are locked. You can see them. You cannot change them.'
            and page.locator('#play').inner_text() == 'Pause'
            and page.locator('#chapters button').all_inner_texts() == ['Plan', 'Propose', 'Execute', 'Audit', 'Loop', 'Paper'])
-    expect('no Chinese outside the switch', page.evaluate(r"""() =>
-        !/[\u3400-\u9fff]/.test(document.body.innerText.replace('中文', ''))"""))
+    text = page.evaluate("document.body.innerText.replace('中文', '')")
+    expect(f'no Chinese outside the switch, got {text!r}', not any(0x3400 <= ord(ch) <= 0x9fff for ch in text))
     for modifier in ('Control', 'Meta', 'Alt'):
         page.keyboard.press(modifier + '+l')
     expect('modified keys are ignored', page.evaluate('__plan.state().lang') == 'en')
@@ -204,9 +293,16 @@ def main():
                     sheet.paste(s, (800 * (i % 2), s.height * (i // 2)))
                 sheet.save(args.out / f'sheet{k // 6}.png')
             drive(page, problems)
+            page.reload()
+            page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
+            page.add_style_tag(content='* { transition: none !important; }')
+            experiment(page, problems)
+
             phone(browser, problems)
             languages(browser, problems)
             if args.play:
+                page.reload()
+                page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
                 page.wait_for_timeout(300)
                 page.keyboard.press('Space')
                 times = page.evaluate('''() => new Promise((done) => {

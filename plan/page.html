@@ -85,11 +85,39 @@ body.failed #rotate { display: none !important; }
 .failed .language { color: var(--ink); }
 :lang(en) #caption h2, :lang(en) #caption p, :lang(en) .rotate-card h2 { letter-spacing: 0; }
 :lang(en) #start, :lang(en) #hud button, :lang(en) .rotate-card p, :lang(en) .rotate-card small { letter-spacing: 0.02em; }
+#stage { --fs: clamp(17px, calc(1.5 * var(--vw)), 28px); }
+#stage.compact { --fs: 14px; }
+#scale { position: absolute; right: max(5%, var(--safe-r)); top: 21%; height: 54%; width: calc(8.8 * var(--fs)); font-size: var(--fs); --halo: rgba(239, 231, 214, 0.9); text-shadow: 0 0 10px var(--halo), 0 0 6px var(--halo), 0 0 3px var(--halo); }
+.dark #scale { --halo: var(--glow); }
+#scale:not([hidden]) ~ #caption { max-width: calc(90% - 17 * var(--fs)); }
+#scale::before { content: ''; position: absolute; left: 4px; height: 100%; border-left: 2px solid; opacity: 0.7; }
+#scale i { position: absolute; left: 0; height: 2px; width: 10px; background: currentColor; opacity: 0.7; }
+#scale .dot { width: 8px; height: 8px; border-radius: 50%; transform: translateY(50%); opacity: 1; }
+#scale small { position: absolute; right: 0; font-size: 0.78em; }
+#demo { top: -2.4em; }
+#hint { bottom: -2.4em; }
+#guess, #last { position: absolute; right: calc(100% + 26px); white-space: nowrap; transform: translateY(50%); font-size: 0.78em; }
+#guess { bottom: 16.667%; }
+#last { right: 0; bottom: 0; opacity: 0.8; }
+#grip, #result { position: absolute; right: 0; transform: translateY(50%); text-align: right; white-space: nowrap; }
+#grip { left: -24px; height: 48px; line-height: 48px; touch-action: none; }
+#result { right: calc(100% + 26px); }
+.open #grip { cursor: ns-resize; }
+.rotated .open #grip { cursor: ew-resize; }
+#grip:focus-visible { outline: 2px solid var(--gold); }
+#grip::before, #result::before { content: ''; position: absolute; left: 0; top: 50%; width: 56px; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--gold); box-shadow: 0 0 10px var(--glow); }
+.open #grip::before { animation: invite 1.7s ease-in-out infinite; }
+#result::before { left: calc(100% + 18px); width: 26px; height: 3px; margin-top: -1.5px; background: currentColor; }
+@keyframes invite { 50% { box-shadow: 0 0 0 7px rgba(200, 149, 47, 0.28); } }
 </style>
 </head>
 <body class="poster">
 <div id="stage">
 <canvas id="view" aria-label="一张平面图立起来，变成提案、执行、审计三间房，少女沿着金线走过去，再落回纸面"></canvas>
+<div id="scale" hidden>
+<small id="demo"></small><small id="hint"></small><span id="guess"></span><span id="last"></span>
+<div id="result" hidden></div><div id="grip" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="0.50" aria-valuemax="1.00"></div>
+</div>
 <section id="caption" aria-live="polite"><h2 id="cap-name"></h2><p id="cap-line"></p></section>
 <div id="loading"><span id="loading-title">图纸展开中…</span><small id="loading-step"></small><button type="button" id="loading-retry" hidden>重新加载</button></div>
 <div id="start">轻点屏幕，让图纸站起来</div>
@@ -125,6 +153,10 @@ body.failed #rotate { display: none !important; }
        'The rules are locked. You can see them. You cannot change them.', 'Only two doors: it holds, or it fails.',
        'When it fails, take the result back and ask again.', 'Still a draft. The method is being tested too.']
     ],
+    pass: ['及格线', 'Pass line'], drag: ['上下拖动', 'Drag to set'], lock: ['已锁', 'Locked'],
+    guess: ['瞎猜', 'Guessing'], demo: ['演示数据', 'Demo data'], result: ['结果', 'Result'], last: ['上次', 'Last'],
+    success: ['成立', 'It holds'], successLine: ['线是先定的，所以这个结果算数', 'The line came first, so the result counts.'],
+    successChapter: ['成立', 'Holds'],
     pause: ['暂停', 'Pause'],
     resume: ['继续', 'Resume'],
     replay: ['再看一遍', 'Watch again'],

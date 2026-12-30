@@ -68,7 +68,7 @@ export const buildingFrag = /* glsl */ `
   uniform vec4 uInkRect;      // x0, z0, width, depth of the drawn sheet
   uniform vec4 uAxis;         // direction, origin
   uniform vec3 uToSun, uGlowColour, uEye, uWalker;
-  uniform float uT, uBaked, uGlow, uDraw, uInkShow, uMirror, uWet, uDetail, uPulse;
+  uniform float uT, uBaked, uGlow, uWord, uDraw, uInkShow, uMirror, uWet, uDetail, uPulse;
   out vec4 outColour;
   ${NOISE}
   ${SKY}
@@ -104,6 +104,7 @@ export const buildingFrag = /* glsl */ `
 
     vec3 N = normalize(vN), V = normalize(uEye - vWorld);
     vec3 albedo = vAlbedo;
+    float word = 0.0;            // "holds", written outside its door, lights up when she gets there
     float far = smoothstep(26.0, 33.0, max(abs(vPos.x), abs(vPos.z) * 1.45));
 
     if (ground) {
@@ -111,6 +112,7 @@ export const buildingFrag = /* glsl */ `
       if (vPos.x < uInkRect.x || vPos.z < uInkRect.y || vPos.x > uInkRect.x + uInkRect.z || vPos.z > uInkRect.y + uInkRect.w) ink = vec4(0.0);
       vec3 c = ink.a > 0.001 ? pow(max(ink.rgb / max(ink.a, 1e-4), vec3(0.0)), vec3(2.2)) : vec3(0.0);
       albedo = mix(albedo, c, ink.a * uInkShow);
+      if (vPos.x > 16.6 && vPos.x < 20.2 && vPos.z > -12.2 && vPos.z < -10.9) word = ink.a * uWord;
       albedo *= 1.0 + 0.030 * (noise(vPos.xz * 9.0) + noise(vPos.xz * 37.0) - 1.0) * (1.0 - far);
     } else if (vMat != 3) {
       // Fair-faced concrete: panels, shadow joints, tie holes, a little cloudiness. Only once it stands.
@@ -145,6 +147,7 @@ export const buildingFrag = /* glsl */ `
     vis = mix(vis, 1.0, far);
     vec3 colour = albedo * (sky + uSunLight * vis * max(dot(N, uToSun), 0.0) / uToSun.y + night * uNight);
 
+    colour += uGlowColour * word * 0.55;
     if (vMat == 3) colour += uGlowColour * uGlow * (0.75 + uPulse * 1.6 * exp(-0.18 * distance(vWorld, uWalker)));
     // Polished floors, and at night the whole sheet turns to still water.
     if (uMirror > 0.0 && N.y > 0.9 && vWorld.y < 0.06 && vMat != 3) {
