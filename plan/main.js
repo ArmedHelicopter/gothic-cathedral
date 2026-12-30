@@ -4,8 +4,9 @@ import * as S from './shaders.js';
 
 // ---- data written by build.py ------------------------------------------------------------------------------
 window.__planBooted = true;
+const lang = window.__planLang, { t: tr } = lang;
 const step = (msg) => { if (window.__planStep) window.__planStep(msg); };
-step('1/5 解析图纸数据');
+step('data');
 const DATA = JSON.parse(document.getElementById('plan-data').textContent);
 const bytes = (b64) => {
   const s = atob(b64), out = new Uint8Array(s.length);
@@ -56,17 +57,8 @@ function W(s, h = 0) {
 
 // ---- timeline ----------------------------------------------------------------------------------------------
 const END = 72;
-const CHAPTERS = [
-  { t: 0, name: '图纸' }, { t: 11, name: '提案' }, { t: 24, name: '执行' }, { t: 38, name: '审计' }, { t: 50, name: '循环' }, { t: 63, name: '落回纸面' },
-];
-const CAPTIONS = [
-  [3.0, 8.4, '图纸', '这张平面图，就是一套做研究的流程'],
-  [14.8, 21.0, '提案', '先把假设写下来，这时还没有任何实验'],
-  [28.4, 35.0, '执行', '规则已经锁上，看得见，改不了'],
-  [40.6, 47.0, '审计', '只有两扇门：成立，不成立'],
-  [51.5, 61.5, '循环', '不成立，就带着结果从头再问一遍'],
-  [69.0, 99.0, '落回纸面', '它还是一份草案，方法本身也在接受检验'],
-];
+const CHAPTERS = [0, 11, 24, 38, 50, 63].map((t) => ({ t }));
+const CAPTIONS = [[3.0, 8.4], [14.8, 21.0], [28.4, 35.0], [40.6, 47.0], [51.5, 61.5], [69.0, 99.0]];
 const WALK_KEYS = [[9.6, 0], [15.4, marks.circle], [20.4, marks.circle], [27.2, marks.cell], [35.4, marks.cell], [42.0, marks.fork], [46.4, marks.fork], [49.6, marks.bridge], [61.6, marks.landing], [64.4, marks.home]];
 function walkedAt(t) {
   if (t <= WALK_KEYS[0][0]) return 0;
@@ -158,8 +150,8 @@ function cameraAt(t) {
 
 // ---- the drawing's ink: everything on the sheet that never stands up -----------------------------------------
 const INK = [-24.5, -14, 49, 28];
-function drawInk(maxSize) {
-  const w = Math.min(4096, maxSize), k = w / INK[2], canvas = document.createElement('canvas');
+function drawInk(canvas) {
+  const w = canvas.width, k = w / INK[2], en = lang.get() === 'en';
   canvas.width = w; canvas.height = Math.round(INK[3] * k);
   const g = canvas.getContext('2d');
   g.scale(k, k); g.translate(-INK[0], -INK[1]);
@@ -184,13 +176,15 @@ function drawInk(maxSize) {
   for (const [x, z, hollow] of DATA.dots) if (hollow) { g.beginPath(); g.arc(x, z, 0.27, 0, 7); g.stroke(); }
 
   text('research-loop', -8.3, 8.75, 2.62, { track: -0.012 });
-  text('提案、执行、审计，互不越权', -8.05, 10.05, 0.72, { font: 'PlanMedium', track: 0.13 });
-  text('文献', -11.0, -11.45, 0.72, { track: 0.1 });
-  const label = (str, a, b) => { const [x, z] = xz(a, b); text(str, x, z, 0.95, { angle: tilt, track: 0.08 }); };
-  label('提案', -12.6, -5.9); label('执行', -5, -5.5); label('审计', 9.6, -6.9);
-  text('成立', ...xz(18.2, -5.6), 0.72, { track: 0.08 });
-  text('不成立', 20.9, 2.1, 0.72, { track: 0.04 });
-  return canvas;
+  text(tr('motto'), -8.05, 10.05, 0.72, { font: 'PlanMedium', track: en ? 0.02 : 0.13 });
+  text(tr('literature'), -11.0, -11.45, en ? 0.56 : 0.72, { track: en ? 0.02 : 0.1 });
+  const label = (i, a, b) => {
+    const [x, z] = xz(a, b);
+    text(tr('rooms')[i], x, z, en ? 0.68 : 0.95, { angle: tilt, track: en ? 0.07 : 0.08 });
+  };
+  label(0, -12.6, -5.9); label(1, -5, -5.5); label(2, 9.6, -6.9);
+  text(tr('holds'), ...xz(18.2, -5.6), en ? 0.56 : 0.72, { track: 0.08 });
+  text(tr('fails'), 20.9, 2.1, en ? 0.56 : 0.72, { track: 0.04 });
 }
 
 // ---- scene ---------------------------------------------------------------------------------------------------
@@ -219,7 +213,7 @@ function probeHalfFloat(gl) {
 async function main() {
   const layout = window.__planLayout;
   const coarse = !!(layout && layout.state.isTouch);
-  step('2/5 初始化 WebGL 2');
+  step('webgl');
 
   const canvas = document.getElementById('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -237,22 +231,25 @@ async function main() {
   const samples = !coarse && canHalfFloat ? Math.min(4, caps.maxSamples || 0) : 0;
   const maxDpr = coarse ? 1.5 : 2;
 
-  step('3/5 解码贴图');
+  step('decode');
   const fontReady = (spec) => document.fonts?.load
-    ? Promise.race([document.fonts.load(spec, '提').catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
+    ? Promise.race([document.fonts.load(spec, tr('rooms')[0]).catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
     : Promise.resolve();
   const [day, night, sun, atlasImage] = await Promise.all([
     image(DATA.day, 'day'), image(DATA.night, 'night'), image(DATA.sun, 'sun'), image(HEROINE_ATLAS_URL, 'heroine'),
     fontReady('40px PlanHeavy'), fontReady('40px PlanMedium'),
   ]);
-  step('4/5 构建场景');
+  step('scene');
   const map = (img, filter = THREE.LinearFilter) => {
     const t = new THREE.Texture(img);
     t.minFilter = t.magFilter = filter; t.generateMipmaps = false; t.needsUpdate = true;
     return t;
   };
   const light = (img) => { const t = map(img); t.flipY = false; return t; };
-  const ink = new THREE.CanvasTexture(drawInk(Math.min(coarse ? 2048 : 4096, caps.maxTextureSize)));
+  const sheet = document.createElement('canvas');
+  sheet.width = Math.min(coarse ? 2048 : 4096, caps.maxTextureSize);
+  drawInk(sheet);
+  const ink = new THREE.CanvasTexture(sheet);
   ink.flipY = false; ink.premultiplyAlpha = true; ink.generateMipmaps = true; ink.minFilter = THREE.LinearMipmapLinearFilter; ink.anisotropy = caps.getMaxAnisotropy();
 
   const geometry = new THREE.BufferGeometry();
@@ -412,7 +409,7 @@ async function main() {
   const started = () => t > 0 || playing;
   CHAPTERS.forEach((c, i) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.textContent = c.name; b.addEventListener('click', () => { go(i); b.blur(); });
+    b.type = 'button'; b.addEventListener('click', () => { go(i); b.blur(); });
     ui.nav.append(b); c.button = b;
   });
   function toggle() {
@@ -505,12 +502,20 @@ async function main() {
   }
 
   let shown = -1, mode = '';
+  function updateCaption() {
+    if (shown < 0) return;
+    ui.name.textContent = tr('heading')[shown];
+    ui.line.textContent = tr('line')[shown];
+  }
+  function updatePlay() {
+    ui.play.textContent = tr(playing ? 'pause' : t >= END ? 'replay' : 'resume');
+  }
   function updateUi() {
     const c = CAPTIONS.findIndex(([a, b]) => t >= a && t < b);
     if (c !== shown) {
       shown = c;
       ui.cap.classList.toggle('on', c >= 0);
-      if (c >= 0) { ui.name.textContent = CAPTIONS[c][2]; ui.line.textContent = CAPTIONS[c][3]; }
+      updateCaption();
     }
     const isStarted = started(), isEnded = t >= END, isDark = t > 24 && t < 65.6;
     const next = `${isStarted ? 1 : 0}${isEnded ? 2 : playing ? 1 : 0}${isDark ? 1 : 0}`;
@@ -520,7 +525,7 @@ async function main() {
       cl.toggle('started', isStarted); cl.toggle('poster', !isStarted);
       cl.toggle('ended', isEnded); cl.toggle('playing', !isEnded && playing); cl.toggle('paused', !isEnded && !playing);
       cl.toggle('dark', isDark); cl.toggle('light', !isDark);
-      ui.play.textContent = playing ? '暂停' : isEnded ? '再看一遍' : '继续';
+      updatePlay();
       keepAwake();
     }
     const now = chapterNow();
@@ -534,7 +539,7 @@ async function main() {
   function paintFirst() {
     if (painted || crashed || portraitBlocked) return;
     painted = true;
-    step('5/5 首次绘制');
+    step('paint');
     try {
       render(); updateUi(); markReady();
     } catch (e) {
@@ -568,9 +573,21 @@ async function main() {
       if (window.__planFail) window.__planFail(e);
     }
   }
+  let inkLang = lang.get();
+  lang.subscribe((next) => {
+    CHAPTERS.forEach((c, i) => { c.button.textContent = tr('chapter')[i]; });
+    updateCaption();
+    updatePlay();
+    if (inkLang !== next) {
+      inkLang = next;
+      drawInk(sheet);
+      ink.needsUpdate = true;
+      if (held && !crashed) render();
+    }
+  });
   // used by check.py to look at exact moments
   window.__plan = {
-    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ t, playing, scale, rotated, portraitBlocked, ready, calls: renderer.info.render.calls }),
+    END, CHAPTERS: CHAPTERS.map((c) => c.t), state: () => ({ lang: lang.get(), t, playing, scale, rotated, portraitBlocked, ready, calls: renderer.info.render.calls }),
     hold(at, draw = 1) { held = true; t = at; intro = draw; clock = at; jump = null; render(); updateUi(); markReady(); },
     release() { held = false; last = performance.now(); },
   };

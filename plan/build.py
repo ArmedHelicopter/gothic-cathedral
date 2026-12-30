@@ -77,7 +77,7 @@ def main():
 
     page = (HERE / 'page.html').read_text(encoding='utf-8')
     source = page + (HERE / 'main.js').read_text(encoding='utf-8')
-    text = ''.join(sorted(set(re.findall(r'[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]', source)))) + ''.join(map(chr, range(32, 127)))
+    text = ''.join(sorted(set(re.findall(r'[\u00b7\u2026\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]', source)))) + ''.join(map(chr, range(32, 127)))
     for family, name in FONTS.items():
         page = page.replace(f'{{{{{family}}}}}', subset_font(name, text))
     page = page.replace('{{data}}', json.dumps(data)).replace('{{script}}', js)

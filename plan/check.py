@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 PAGE = Path(__file__).resolve().parent / 'index.html'
 MOMENTS = '0,3.6,5,8,11,13.5,17.8,22,26,29.2,33,37,43,48,52,57,61,65.5,67,72'
@@ -68,9 +68,17 @@ def phone(browser, problems):
 
     page = browser.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, user_agent=agent)
     page.add_init_script(fake)
-    page.goto(PAGE.as_uri())
+    page.goto(PAGE.as_uri() + '?lang=zh')
     page.wait_for_function('window.__plan', timeout=20000)
     expect('upright shows the prompt', page.locator('#rotate').is_visible())
+    page.locator('#rotate .language').tap()
+    expect('the prompt switches in place', page.evaluate("""__plan.state().lang === 'en'
+        && document.querySelector('#rotate-title').textContent === 'Turn your phone sideways'
+        && document.querySelector('#enter-landscape').textContent === 'Turn it for me'
+        && document.querySelector('#start').textContent === 'Tap to raise the plan'
+        && __plan.state().portraitBlocked && !__plan.state().playing"""))
+    page.locator('#rotate .language').tap()
+    expect('the prompt returns to Chinese', page.locator('#rotate-title').inner_text() == '请横屏观看')
     page.locator('#enter-landscape').tap()
     page.wait_for_timeout(900)
     expect('the button turns the page', page.evaluate('__plan.state().rotated') and not page.locator('#rotate').is_visible())
@@ -91,10 +99,64 @@ def phone(browser, problems):
 
     page = browser.new_page(viewport={'width': 1600, 'height': 900}, has_touch=True)
     page.add_init_script(fake)
-    page.goto(PAGE.as_uri())
+    page.goto(PAGE.as_uri() + '?lang=zh')
     page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
     expect('a touch PC keeps smooth edges and the keyboard hint', page.evaluate("samples.includes(4) && document.getElementById('start').textContent.includes('空格')"))
     page.close()
+
+
+def languages(browser, problems):
+    def expect(what, ok):
+        if not ok:
+            problems.append(f'language: {what}')
+
+    for locale, query, expected in [('zh-CN', '?lang=en', 'en'), ('zh-CN', '', 'zh'),
+                                    ('de-DE', '?lang=zh', 'zh'), ('de-DE', '', 'en')]:
+        page = browser.new_page(locale=locale, viewport={'width': 1024, 'height': 768})
+        page.goto(PAGE.as_uri() + query)
+        page.wait_for_function('window.__plan && __plan.state().ready', timeout=20000)
+        expect(f'{locale} {query} selects {expected}', page.evaluate(
+            '() => [navigator.language, __plan.state().lang, document.documentElement.lang]') ==
+            [locale, expected, 'zh-CN' if expected == 'zh' else 'en'])
+        if locale == 'de-DE' and not query:
+            live_switch(page, expect)
+        page.close()
+
+
+def live_switch(page, expect):
+    page.add_style_tag(content='* { transition: none !important; }')
+    page.evaluate('__plan.hold(0)')
+    switch = page.locator('#language')
+    expect('English title and hint', page.title() == 'research-loop · A plan that stands up'
+           and page.locator('#start').inner_text() == 'Press Space to raise the plan')
+    # Exclude the controls and hint so only ink on the sheet can change.
+    clip = dict(x=100, y=130, width=820, height=460)
+    before = page.screenshot(clip=clip)
+    switch.click()
+    expect('the poster waits in Chinese', page.evaluate("""__plan.state().t === 0 && !__plan.state().playing
+        && document.documentElement.lang === 'zh-CN'""") and page.title() == 'research-loop · 一张会站起来的图纸'
+           and page.locator('#start').inner_text() == '按空格，让图纸站起来')
+    expect('the drawing changes', before != page.screenshot(clip=clip))
+    page.keyboard.press('Space')
+    page.evaluate('__plan.release()')
+    page.wait_for_function('__plan.state().playing')
+    page.evaluate('__plan.hold(33)')
+    switch.click()
+    expect('button keeps time and play state', page.evaluate("""__plan.state().lang === 'en'
+        && __plan.state().playing && __plan.state().t === 33"""))
+    expect('English caption and controls', page.locator('#cap-name').inner_text() == 'Execute'
+           and page.locator('#cap-line').inner_text() == 'The rules are locked. You can see them. You cannot change them.'
+           and page.locator('#play').inner_text() == 'Pause'
+           and page.locator('#chapters button').all_inner_texts() == ['Plan', 'Propose', 'Execute', 'Audit', 'Loop', 'Paper'])
+    expect('no Chinese outside the switch', page.evaluate(r"""() =>
+        !/[\u3400-\u9fff]/.test(document.body.innerText.replace('中文', ''))"""))
+    for modifier in ('Control', 'Meta', 'Alt'):
+        page.keyboard.press(modifier + '+l')
+    expect('modified keys are ignored', page.evaluate('__plan.state().lang') == 'en')
+    page.keyboard.press('L')
+    expect('L keeps time and play state', page.evaluate("""__plan.state().lang === 'zh'
+        && __plan.state().playing && __plan.state().t === 33""")
+           and page.locator('#cap-name').inner_text() == '执行' and page.locator('#play').inner_text() == '暂停')
 
 
 def main():
@@ -108,12 +170,18 @@ def main():
     w, h = map(int, args.size.split('x'))
     problems = []
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'])
+        flags = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
+        try:
+            browser = p.chromium.launch(args=flags)
+        except Error as error:
+            if "Executable doesn't exist" not in str(error):
+                raise
+            browser = p.chromium.launch(channel='chrome', args=flags)
         page = browser.new_page(viewport={'width': w, 'height': h})
         page.on('console', lambda m: problems.append(f'console {m.type}: {m.text[:900]}') if m.type in ('error', 'warning') else None)
         page.on('pageerror', lambda e: problems.append(f'page error: {e}'))
         page.on('request', lambda r: None if r.url.startswith(('file:', 'data:', 'blob:')) else problems.append(f'request: {r.url[:120]}'))
-        page.goto(PAGE.as_uri())
+        page.goto(PAGE.as_uri() + '?lang=zh')
         try:
             page.wait_for_function('window.__plan', timeout=20000)
         except Exception as e:
@@ -137,6 +205,7 @@ def main():
                 sheet.save(args.out / f'sheet{k // 6}.png')
             drive(page, problems)
             phone(browser, problems)
+            languages(browser, problems)
             if args.play:
                 page.wait_for_timeout(300)
                 page.keyboard.press('Space')
