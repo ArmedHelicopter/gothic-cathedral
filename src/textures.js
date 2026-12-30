@@ -1025,6 +1025,7 @@ export function createCathedralTextures(renderer) {
   }
 
   return {
+    register,
     carraraMarble,
     carraraBump,
     obsidianStone,

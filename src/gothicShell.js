@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import {
   applyWorldPlanarUVs,
   buildOrderedWireframe,
-  buildPointedArchRib,
   mergeClean,
   xform,
 } from './geo.js';
+import { DOME_Z_NORTH, DOME_Z_SOUTH } from './dome.js';
 
 const BAY_ZS = [22, 14.5, 7, -0.5, -8, -15.5, -22.5];
 const VAULT_BOUNDARIES = [28.5, ...BAY_ZS, -26];
@@ -14,7 +14,9 @@ const WALL_X = 13.6;
 const Z_NORTH = -26;
 const Z_SOUTH = 28.5;
 const SPRING_Y = 15.6;
-const APEX_Y = 24.5;
+// The three middle bays are the crossing: dome.js above, transepts.js on both sides
+const inCrossing = (z) => z < DOME_Z_SOUTH && z > DOME_Z_NORTH;
+const APEX_Y = SPRING_Y + PIER_X; // round barrel vault, concentric with the arches of the dome
 
 function box(geos, w, h, d, x, y, z, rot = [0, 0, 0]) {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -69,58 +71,27 @@ function sidePanel(shape, side, x, z) {
   return geo;
 }
 
-function makeVaultY(x) {
-  const n = Math.min(1, Math.abs(x) / PIER_X);
-  return SPRING_Y + (APEX_Y - SPRING_Y) * Math.pow(Math.max(0.0001, 1 - n), 0.72);
+/** Point on the nave barrel vault, `a` radians from the crown towards +x. */
+function vaultPoint(a, z, radius = PIER_X) {
+  return [Math.sin(a) * radius, SPRING_Y + Math.cos(a) * radius, z];
 }
 
 function makeNaveWeb(zA, zB) {
-  const nx = 28;
-  const nz = 12;
+  const na = 40;
   const positions = [];
   const uvs = [];
   const indices = [];
-  // Arc length across the barrel cross-section, measured from the crown (x = 0), so the
-  // vault sky can be laid out on the curved surface itself without stretching on the
-  // steep flanks near the springing.
-  const fine = 400;
-  const arcCache = new Map(); // same x columns repeat on every row
-  const arcAt = (x) => {
-    if (arcCache.has(x)) return arcCache.get(x);
-    arcCache.set(x, arcRaw(x));
-    return arcCache.get(x);
-  };
-  const arcRaw = (x) => {
-    const steps = Math.max(1, Math.round((Math.abs(x) / PIER_X) * fine));
-    let len = 0;
-    let px = 0;
-    let py = makeVaultY(0);
-    for (let k = 1; k <= steps; k += 1) {
-      const qx = (Math.abs(x) * k) / steps;
-      const qy = makeVaultY(qx);
-      len += Math.hypot(qx - px, qy - py);
-      px = qx;
-      py = qy;
-    }
-    return Math.sign(x) * len;
-  };
-  for (let j = 0; j <= nz; j += 1) {
-    const z = THREE.MathUtils.lerp(zA, zB, j / nz);
-    for (let i = 0; i <= nx; i += 1) {
-      const x = THREE.MathUtils.lerp(-PIER_X, PIER_X, i / nx);
-      positions.push(x, makeVaultY(x), z);
+  for (const z of [zA, zB]) {
+    for (let i = 0; i <= na; i += 1) {
+      const a = (i / na - 0.5) * Math.PI;
+      positions.push(...vaultPoint(a, z));
       // uv carries the unrolled sky coordinate (metres): mergeClean keeps only position/normal/uv
-      uvs.push(arcAt(x), z);
+      uvs.push(a * PIER_X, z);
     }
   }
-  for (let j = 0; j < nz; j += 1) {
-    for (let i = 0; i < nx; i += 1) {
-      const a = j * (nx + 1) + i;
-      const b = a + 1;
-      const c = a + nx + 1;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
+  for (let i = 0; i < na; i += 1) {
+    const c = i + na + 1;
+    indices.push(i, c, i + 1, i + 1, c, c + 1);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -203,6 +174,7 @@ export function createGothicShellComponent(mats) {
 
   for (const side of [-1, 1]) {
     for (const z of BAY_ZS) {
+      if (inCrossing(z)) continue;
       const x = side * PIER_X;
       box(stoneGeos, 1.55, 0.34, 1.55, x, 0.17, z);
       box(stoneGeos, 1.34, 0.22, 1.34, x, 0.45, z);
@@ -227,10 +199,16 @@ export function createGothicShellComponent(mats) {
       cylinder(stoneGeos, 0.42, 0.48, 0.46, 10, side * (PIER_X - 0.18), 0.23, z);
     }
 
+    // pilasters closing the outer wall between two windows
+    for (const z of VAULT_BOUNDARIES) {
+      if (!inCrossing(z)) box(stoneGeos, 0.84, 9.8, 1.24, side * WALL_X, 4.9, z);
+    }
+
     for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
       const zA = VAULT_BOUNDARIES[bay];
       const zB = VAULT_BOUNDARIES[bay + 1];
       const zc = (zA + zB) * 0.5;
+      if (inCrossing(zc)) continue; // open to the transepts
       const half = Math.abs(zA - zB) * 0.5;
       const clearHalf = Math.max(1.1, half - 0.58);
       const arcadeRise = Math.min(2.6, clearHalf * 2 * 0.35);
@@ -363,11 +341,20 @@ export function createGothicShellComponent(mats) {
     }
   }
 
+  // Nave vault: half-round ribs across, straight ribs along the crown and both haunches
+  const VAULT_RIB_ANGLES = [-Math.PI * 0.25, 0, Math.PI * 0.25];
+  const roundRib = (z, radius) => {
+    const rib = new THREE.TorusGeometry(PIER_X, radius, 7, 64, Math.PI);
+    ribGeos.push(rib.translate(0, SPRING_Y, z));
+  };
   for (let bay = 0; bay < VAULT_BOUNDARIES.length - 1; bay += 1) {
     const zA = VAULT_BOUNDARIES[bay];
     const zB = VAULT_BOUNDARIES[bay + 1];
     const zc = (zA + zB) * 0.5;
-    const half = Math.abs(zA - zB) * 0.5;
+    if (inCrossing(zc)) {
+      bayVisuals.push(null);
+      continue;
+    }
     webGeos.push(makeNaveWeb(zA, zB));
     for (const side of [-1, 1]) aisleWebGeos.push(makeAisleWeb(side, zA, zB));
 
@@ -379,65 +366,36 @@ export function createGothicShellComponent(mats) {
       roughness: 0.32,
     });
     const bossGeos = [];
-    addBoss(bossGeos, 0, APEX_Y - 0.04, zc, 0.35);
-    const outer = [
-      [3.0, 0], [0, Math.min(2.4, half * 0.58)], [-3.0, 0], [0, -Math.min(2.4, half * 0.58)],
-    ];
-    for (const [x, dz] of outer) addBoss(bossGeos, x, makeVaultY(x) - 0.04, zc + dz, 0.175);
+    for (const a of VAULT_RIB_ANGLES) {
+      const [x, y] = vaultPoint(a, zc);
+      addBoss(bossGeos, x, y - 0.04, zc, a === 0 ? 0.35 : 0.22);
+    }
     const bossMesh = new THREE.Mesh(mergeClean(bossGeos), bossMat);
     bossMesh.name = `gilt-bosses-${bay}`;
     group.add(bossMesh);
     wireGeos.push(...bossGeos);
     bayVisuals.push({ bossMat });
 
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const cornerZ = zc + sz * half;
-        tube(ribGeos, [
-          [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.6, makeVaultY(4.6), zc + sz * half * 0.48],
-          [0, APEX_Y, zc],
-        ], 0.13, 24, 7);
-        tube(ribGeos, [
-          [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 6.0, makeVaultY(6.0), THREE.MathUtils.lerp(cornerZ, zc, 0.55)],
-          [sx * 3.0, makeVaultY(3.0), zc],
-        ], 0.075, 20, 6);
-        tube(ribGeos, [
-          [sx * PIER_X, SPRING_Y, cornerZ],
-          [sx * 4.7, makeVaultY(4.7), zc + sz * Math.min(1.4, half * 0.34)],
-          [0, APEX_Y, zc + sz * Math.min(2.4, half * 0.58)],
-        ], 0.075, 20, 6);
-      }
-    }
-    const starPoints = [];
-    const starPlan = [
-      [3, 0], [1.15, 0.85], [0, Math.min(2.4, half * 0.58)], [-1.15, 0.85],
-      [-3, 0], [-1.15, -0.85], [0, -Math.min(2.4, half * 0.58)], [1.15, -0.85], [3, 0],
-    ];
-    for (const [x, dz] of starPlan) starPoints.push([x, makeVaultY(x) - 0.025, zc + dz]);
-    tube(ribGeos, starPoints, 0.11, 48, 6);
+    roundRib(zc, 0.09);
   }
 
   for (const z of VAULT_BOUNDARIES) {
-    const ribs = buildPointedArchRib({
-      spanHalf: PIER_X,
-      springY: SPRING_Y,
-      apexY: APEX_Y,
-      z,
-      width: 0.24,
-      depth: 0.26,
-      segments: 32,
-    });
-    ribGeos.push(...ribs);
+    if (inCrossing(z)) continue;
+    roundRib(z, 0.16);
   }
-  tube(ribGeos, [[0, APEX_Y, Z_SOUTH], [0, APEX_Y, 1.25], [0, APEX_Y, Z_NORTH]], 0.13, 72, 7);
+  for (const [zA, zB] of [[Z_SOUTH, DOME_Z_SOUTH], [DOME_Z_NORTH, Z_NORTH]]) {
+    for (const a of VAULT_RIB_ANGLES) {
+      const [x, y] = vaultPoint(a, 0);
+      cylinder(ribGeos, 0.1, 0.1, zA - zB, 7, x, y, (zA + zB) * 0.5, [Math.PI * 0.5, 0, 0]);
+    }
+  }
 
   const south = new THREE.Shape();
   south.moveTo(-WALL_X, 0);
   south.lineTo(WALL_X, 0);
   south.lineTo(WALL_X, 19.6);
-  south.lineTo(0, 24.95);
+  south.lineTo(PIER_X, 25.2);
+  south.lineTo(-PIER_X, 25.2);
   south.lineTo(-WALL_X, 19.6);
   south.closePath();
   const roseHole = new THREE.Path();
@@ -476,7 +434,8 @@ export function createGothicShellComponent(mats) {
   north.moveTo(-WALL_X, 0);
   north.lineTo(WALL_X, 0);
   north.lineTo(WALL_X, 19.6);
-  north.lineTo(0, 24.95);
+  north.lineTo(PIER_X, 25.2);
+  north.lineTo(-PIER_X, 25.2);
   north.lineTo(-WALL_X, 19.6);
   north.closePath();
   for (const cx of [-6.2, 6.2]) north.holes.push(pointedShape(cx, 7.8, 2.55, 13.2));

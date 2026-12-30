@@ -5,6 +5,8 @@ import { createCathedralMaterials } from './materials.js';
 import { createSpiralStaircaseComponent } from './spiralStaircase.js';
 import { createFoundationComponent } from './foundation.js';
 import { createGothicShellComponent } from './gothicShell.js';
+import { createDomeComponent } from './dome.js';
+import { createTranseptsComponent } from './transepts.js';
 import { createVeiledPaintingComponent } from './veiledPainting.js';
 import { createPedestalsComponent } from './pedestals.js';
 import { createChandeliersComponent } from './chandeliers.js';
@@ -233,6 +235,44 @@ async function init() {
   }
   window.addEventListener('resize', onResize);
 
+  // ---- WASD / arrow keys: walk relative to the camera ----
+  const WALK_KEYS = {
+    KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
+    KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
+  };
+  const heldKeys = new Set();
+  let steering = false;
+  window.addEventListener('keydown', (e) => {
+    if (!WALK_KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (cameraRig.getStage() !== 'explore') return;
+    e.preventDefault();
+    heldKeys.add(e.code);
+    leaveExhibit();
+  });
+  window.addEventListener('keyup', (e) => heldKeys.delete(e.code));
+  window.addEventListener('blur', () => heldKeys.clear());
+
+  function steerHeroine() {
+    if (!heroine) return;
+    let right = 0;
+    let ahead = 0;
+    for (const code of heldKeys) {
+      right += WALK_KEYS[code][0];
+      ahead += WALK_KEYS[code][1];
+    }
+    const moving = (right !== 0 || ahead !== 0) && cameraRig.getStage() === 'explore';
+    if (!moving && !steering) return;
+    heroine.getPosition(_heroinePos);
+    if (moving) {
+      camera.getWorldDirection(_worldNormal);
+      const yaw = Math.atan2(_worldNormal.x, _worldNormal.z) - Math.atan2(right, ahead);
+      heroine.walkTo(_heroinePos.x + Math.sin(yaw), _heroinePos.z + Math.cos(yaw));
+    } else {
+      heroine.walkTo(_heroinePos.x, _heroinePos.z); // released: stop here
+    }
+    steering = moving;
+  }
+
   let lastTime = null;
   let perfFrames = 0;
   let perfSum = 0;
@@ -273,6 +313,7 @@ async function init() {
     const dt = Math.min(0.05, rawDt);
     const elapsed = now * 0.001;
 
+    steerHeroine();
     cameraRig.update(dt);
     heroine?.update(dt, elapsed, camera);
     veiledPainting?.update(dt, elapsed);
@@ -282,9 +323,12 @@ async function init() {
     if (heroine) {
       // Hidden during the first-person intro; she appears as the camera pulls back behind her
       const st = cameraRig.getStage();
-      heroine.group.visible = st === 'explore'
-        || (st === 'autoplay' && cameraRig.getTourState().stopId === 'follow');
       heroine.getPosition(_heroinePos);
+      // ...and steps out of the way when the free camera moves into her (first person, looking up)
+      const gap = Math.hypot(camera.position.x - _heroinePos.x, camera.position.y - _heroinePos.y - 0.8, camera.position.z - _heroinePos.z);
+      heroine.group.visible = (st === 'explore' && gap > 1.9)
+        || (st === 'autoplay' && cameraRig.getTourState().stopId === 'follow');
+      if (st === 'explore') postfx.setTiltShift(1 - cameraRig.getWideness());
       cameraRig.setFollowTarget(_heroinePos.x, _heroinePos.y, _heroinePos.z);
     }
     // The camera now always stays inside. Only the spiral-stair drum (centre 0,18, r ~4.7)
@@ -305,7 +349,8 @@ async function init() {
         const t = THREE.MathUtils.clamp(((0 - ax) * dx + (18 - az) * dz) / len2, 0, 1);
         const cx = ax + dx * t;
         const cz = az + dz * t;
-        blocks = Math.hypot(cx, cz - 18) < 5.6;
+        // while she climbs it, the staircase stays
+        blocks = Math.hypot(cx, cz - 18) < 5.6 && Math.hypot(bx, bz - 18) > 5.2;
       }
       spiralStaircase.group.visible = !blocks;
     }
@@ -350,6 +395,15 @@ async function init() {
     { weight: 10, run: () => matFactory.buildCoreStoneAndMetal() },
     { weight: 10, run: () => matFactory.buildFloorsAndDraperies() },
     { weight: 8, run: () => matFactory.buildStainedGlassAndVFX() },
+    {
+      weight: 8,
+      run: () => {
+        for (const part of [createDomeComponent(textures, mats), createTranseptsComponent(textures, mats)]) {
+          wireframeGroup.add(part.wireframeMesh);
+          solidWorldGroup.add(part.group);
+        }
+      },
+    },
     { weight: 10, run: () => textures.uploadAllToGPU(renderer) },
     {
       weight: 8,
@@ -387,7 +441,7 @@ async function init() {
     {
       weight: 8,
       run: () => {
-        organ = createOrganComponent(mats);
+        organ = createOrganComponent(mats, textures);
         solidWorldGroup.add(organ.group);
         if (organ.wireframeMesh) wireframeGroup.add(organ.wireframeMesh);
       },
@@ -475,6 +529,12 @@ async function init() {
       cameraRig.focusPose(pose.camPos, pose.camTarget, false, 26);
       heroine?.walkTo(pose.stand[0], pose.stand[2]);
     }
+  }
+
+  // Walking on closes the exhibit card and returns the camera to the heroine
+  function leaveExhibit() {
+    if (activeExhibitId) selectExhibit(null);
+    cameraRig.enterFollow();
   }
 
   function stepExhibit(dir) {
@@ -571,7 +631,7 @@ async function init() {
       if (_worldNormal.y < 0.5) continue;
       if (!h.object.visible || !h.object.parent?.visible) continue;
       heroine?.walkTo(h.point.x, h.point.z);
-      cameraRig.enterFollow();
+      leaveExhibit();
       return;
     }
   });

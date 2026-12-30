@@ -65,59 +65,6 @@ export function xform(geo, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) 
 }
 
 /**
- * Smooth, continuous extruded pointed-arch Gothic rib (zero segment kinks!).
- */
-export function buildPointedArchRib({
-  spanHalf = 6.2,
-  springY = 7.2,
-  apexY = 12.1,
-  z = 0,
-  width = 0.28,
-  depth = 0.30,
-  segments = 28,
-}) {
-  const halfT = width * 0.5;
-  const shape = new THREE.Shape();
-  const outerPts = [];
-  const innerPts = [];
-
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    const cx = -spanHalf * Math.pow(1 - t, 0.88);
-    const cy = springY + (apexY - springY) * Math.sin(t * Math.PI * 0.5);
-    const dx = spanHalf * 0.88 * Math.pow(Math.max(0.001, 1 - t), -0.12);
-    const dy = (apexY - springY) * (Math.PI * 0.5) * Math.cos(t * Math.PI * 0.5);
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    outerPts.push([cx + nx * halfT, cy + ny * halfT]);
-    innerPts.push([cx - nx * halfT, cy - ny * halfT]);
-  }
-  for (let i = segments - 1; i >= 0; i--) {
-    const t = i / segments;
-    const cx = spanHalf * Math.pow(1 - t, 0.88);
-    const cy = springY + (apexY - springY) * Math.sin(t * Math.PI * 0.5);
-    const dx = -spanHalf * 0.88 * Math.pow(Math.max(0.001, 1 - t), -0.12);
-    const dy = (apexY - springY) * (Math.PI * 0.5) * Math.cos(t * Math.PI * 0.5);
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = dy / len;
-    const ny = -dx / len;
-    outerPts.push([cx + nx * halfT, cy + ny * halfT]);
-    innerPts.push([cx - nx * halfT, cy - ny * halfT]);
-  }
-
-  shape.moveTo(outerPts[0][0], outerPts[0][1]);
-  for (let i = 1; i < outerPts.length; i++) shape.lineTo(outerPts[i][0], outerPts[i][1]);
-  for (let i = innerPts.length - 1; i >= 0; i--) shape.lineTo(innerPts[i][0], innerPts[i][1]);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-  geo.translate(0, 0, z - depth * 0.5);
-  applyWorldPlanarUVs(geo, 0.42, 0.42);
-  return [geo];
-}
-
-/**
  * Smooth continuous TubeGeometry diagonal quadripartite vault rib (zero chunky box segments).
  */
 export function buildDiagonalVaultRib(p0, p1, apexLift = 4.85, width = 0.14, depth = 0.16, segments = 24) {

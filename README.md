@@ -5,16 +5,19 @@ A fully procedural, offline single-file Three.js diorama in ivory stone, midnigh
 ## Highlights
 - **Zero external assets**: geometry, marble, stained glass, project emblems, organ pipes, candle flames and the pixel heroine are generated in code; Three.js is bundled locally.
 - **Dollhouse cutaway**: the roof shell and vault webs above y ≈ 17 are removed; vaulting shafts, springers and arch-profiled rib stubs keep the vault language readable; the cut gables carry gold cornices.
+- **Philosophers' dome**: between two round barrel vaults, the three middle bays carry a pendentive dome (`src/dome.js`): a luminous shell with 16 windows under a nebula cap, painted arches with quotations from Kant, Nietzsche, Marx and Aristotle, and twelve portrait medallions. Plato, Aristotle, Kant and Hegel sit on the pendentives; Socrates, Heraclitus, Fichte, Schelling, Schopenhauer, Nietzsche, Marx and Engels at the arch feet. The portraits are public-domain works baked to a pixel atlas by `tools/make_philosopher_atlas.py`.
+- **Transepts**: the side arches of the dome open into two arms (`src/transepts.js`), which make the plan a cross. Each has an ivory coffered barrel vault with lapis fields, gilt rosettes and silver crosses, tall windows, a chandelier, and a mural on the end wall: David's *Death of Socrates* in the east, Raphael's *School of Athens* in the west. Passages beside the crossing piers lead back into the aisles.
 - **View-fading walls**: the outer aisle walls, three-storey elevation, aisle vault webs and gables dissolve smoothly per side per bay when they face the camera (damped opacity, no popping), so the nave, aisles, all 8 pedestals, chandeliers, organ gallery and painting stay visible from the overview. Back walls, piers and windows stay solid.
-- **Homepage-style navigation**: telephoto PerspectiveCamera fov 24 with an OVERVIEW pose scaled to the ~27×55 m footprint; drag to orbit (elevation clamped ~22°–62°), wheel to zoom (clamped radius), pinch on touch.
+- **Homepage-style navigation**: telephoto PerspectiveCamera fov 24 with an OVERVIEW pose scaled to the ~27×55 m footprint; drag, wheel and pinch drive a free third-person camera whose arm shortens at walls, floors and the gallery deck.
 - **Pixel chibi guide**: a 72×88 procedural pixel heroine (idle blink + 4-frame walk cycle, mirrored) on a NearestFilter billboard with contact AO. Click the floor and she walks there through the interior collider (nave, aisles, spiral stair and organ gallery are walkable).
 - **Exhibit close-ups**: click a pedestal or the veiled painting and the camera eases to an oblique telephoto close-up while the existing project card opens and she walks to stand beside it.
-- **Guided tour intro**: the blueprint wireframe and gold scan-wave materialization play from the high overview, then an autoplay tour visits 入口与螺旋梯 → 中殿展台（左/右）→ 管风琴楼廊 → 星形拱顶仰角 → 未竟之作, with chandelier near-to-far ignition and the painting's gold beam during the tour. Tour bar shows stop index + label, progress, 暂停/继续 and 跳过巡游; skip lands on the same end state; reduced motion skips the tour entirely.
-- **HD-2D look**: tilt-shift miniature focal band merged with the cathedral's navy bloom, vignette and NaN-safe HDR pipeline; pixel sprite stays crisp with nearest filtering. Blue-hour palette, chandeliers, stellar vault ribs, checkerboard floor and 8 pedestals all preserved.
+- **Guided tour intro**: the blueprint wireframe and gold scan-wave materialization play from the high overview, then an autoplay tour visits 入口与螺旋梯 → 中殿展台（左/右）→ 管风琴楼廊 → 星穹与先哲仰角 → 未竟之作, with chandelier near-to-far ignition and the painting's gold beam during the tour. Tour bar shows stop index + label, progress, 暂停/继续 and 跳过巡游; skip lands on the same end state; reduced motion skips the tour entirely.
+- **HD-2D look**: tilt-shift miniature focal band merged with the cathedral's navy bloom, vignette and NaN-safe HDR pipeline; pixel sprite stays crisp with nearest filtering. Blue-hour palette, chandeliers, the nebula vault, checkerboard floor and 8 pedestals all preserved.
 
 ## Controls
-- **Drag**: orbit the diorama; **wheel**: zoom; **pinch**: zoom on touch
-- **Click the floor**: the heroine walks there
+- **Drag**: look around freely, a full turn; drag up to tilt all the way into the dome
+- **Wheel / pinch**: zoom, from the wide view right into first person
+- **WASD / arrow keys**: walk, relative to the camera; **click the floor**: the heroine walks there
 - **Click an exhibit** (pedestal, pin, dock chip): oblique telephoto close-up + project details
 - **全景俯瞰** button: return to the overview; **重播开场巡游**: replay the tour
 
@@ -32,7 +35,7 @@ Open `index.html` directly. Add `?intro=0` to start at the final illuminated ove
 python tools/capture_cathedral_shots.py shots
 ```
 
-This saves the diorama overview, the 中殿 tour stop, a pedestal close-up with the heroine, the organ gallery and the veiled painting into `shots/` (not committed).
+This saves the diorama overview, the 中殿 tour stop, a pedestal close-up with the heroine, the organ gallery, the veiled painting and the dome into `shots/` (not committed).
 
 ## 会站起来的图纸
 

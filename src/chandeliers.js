@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildOrderedWireframe, mergeClean, xform } from './geo.js';
+import { CZ, domeCeilingY } from './dome.js';
 
 const FIXTURES = [
   { z: 10.75, y: 8.0, radius: 1.25, arms: 10 },
@@ -7,6 +8,9 @@ const FIXTURES = [
   { z: -4.25, y: 8.0, radius: 1.25, arms: 10 },
   { z: -11.75, y: 8.0, radius: 1.25, arms: 10 },
   { z: -19.0, y: 10.0, radius: 0.82, arms: 8 },
+  // one in each transept
+  { x: -18.5, z: CZ, y: 8.0, radius: 1.25, arms: 10 },
+  { x: 18.5, z: CZ, y: 8.0, radius: 1.25, arms: 10 },
 ];
 
 export function createChandeliersComponent(mats) {
@@ -18,6 +22,7 @@ export function createChandeliersComponent(mats) {
   flameGeo.translate(0, 0.15, 0);
 
   FIXTURES.forEach((config, fixtureIndex) => {
+    const { x: cx = 0 } = config;
     const brassGeos = [];
     const goldGeos = [];
     const candleGeos = [];
@@ -31,17 +36,17 @@ export function createChandeliersComponent(mats) {
 
     tiers.forEach((tier, tierIndex) => {
       const ring = new THREE.TorusGeometry(tier.radius, 0.055 * scale, 8, 64);
-      xform(ring, [0, tier.y, config.z], [Math.PI / 2, 0, 0]);
+      xform(ring, [cx, tier.y, config.z], [Math.PI / 2, 0, 0]);
       brassGeos.push(ring);
       const goldRing = new THREE.TorusGeometry(tier.radius, 0.018 * scale, 6, 64);
-      xform(goldRing, [0, tier.y + 0.055 * scale, config.z], [Math.PI / 2, 0, 0]);
+      xform(goldRing, [cx, tier.y + 0.055 * scale, config.z], [Math.PI / 2, 0, 0]);
       goldGeos.push(goldRing);
 
       for (let arm = 0; arm < tier.arms; arm += 1) {
         const a = (arm / tier.arms) * Math.PI * 2 + tierIndex * 0.16;
         const radial = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-        const start = new THREE.Vector3(0, tier.y - 0.22 * scale, config.z).addScaledVector(radial, 0.20 * scale);
-        const end = new THREE.Vector3(0, tier.y + 0.02, config.z).addScaledVector(radial, tier.radius);
+        const start = new THREE.Vector3(cx, tier.y - 0.22 * scale, config.z).addScaledVector(radial, 0.20 * scale);
+        const end = new THREE.Vector3(cx, tier.y + 0.02, config.z).addScaledVector(radial, tier.radius);
         const control = start.clone().lerp(end, 0.55);
         control.y -= 0.16 * scale;
         const curve = new THREE.QuadraticBezierCurve3(start, control, end);
@@ -57,32 +62,35 @@ export function createChandeliersComponent(mats) {
     });
 
     const stem = new THREE.CylinderGeometry(0.055 * scale, 0.075 * scale, 1.30 * scale, 10);
-    xform(stem, [0, config.y - 0.30 * scale, config.z]);
+    xform(stem, [cx, config.y - 0.30 * scale, config.z]);
     brassGeos.push(stem);
     const lowerDrop = new THREE.SphereGeometry(0.15 * scale, 12, 8);
-    xform(lowerDrop, [0, config.y - 1.02 * scale, config.z], [0, 0, 0], [1, 1.5, 1]);
+    xform(lowerDrop, [cx, config.y - 1.02 * scale, config.z], [0, 0, 0], [1, 1.5, 1]);
     goldGeos.push(lowerDrop);
     for (const offset of [-0.72, -0.18, 0.28]) {
       const knop = new THREE.SphereGeometry(0.11 * scale, 10, 8);
-      xform(knop, [0, config.y + offset * scale, config.z], [0, 0, 0], [1, 0.72, 1]);
+      xform(knop, [cx, config.y + offset * scale, config.z], [0, 0, 0], [1, 0.72, 1]);
       brassGeos.push(knop);
     }
 
     const chainBottom = config.y + 0.38 * scale;
-    // Dollhouse cutaway: chains hang to a visible cut-plane anchor at y 16.6
-    const chainTop = 16.6;
+    const chainTop = 16.6; // links up to here, then a plain rod to the dome or the vault ridge
     const links = Math.ceil((chainTop - chainBottom) / 0.58);
     for (let link = 0; link < links; link += 1) {
       const t = links <= 1 ? 0 : link / (links - 1);
       const geo = new THREE.TorusGeometry(0.082, 0.012, 4, 8);
       xform(
         geo,
-        [0, THREE.MathUtils.lerp(chainBottom, chainTop, t), config.z],
+        [cx, THREE.MathUtils.lerp(chainBottom, chainTop, t), config.z],
         [0, link % 2 ? Math.PI / 2 : 0, 0],
         [1, 1.35, 1]
       );
       brassGeos.push(geo);
     }
+
+    const ceilingY = (cx === 0 && domeCeilingY(config.z)) || 24.8;
+    const rod = new THREE.CylinderGeometry(0.03, 0.03, ceilingY - chainTop, 6);
+    brassGeos.push(rod.translate(cx, (ceilingY + chainTop) * 0.5, config.z));
 
     const coronaMat = mats.brassMat.clone();
     coronaMat.emissive = new THREE.Color('#FFC98A');

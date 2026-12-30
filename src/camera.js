@@ -1,18 +1,22 @@
 import * as THREE from 'three';
 import { smooth01 } from './geo.js';
+import { STAIR_CONFIG } from './spiralStaircase.js';
+import { CZ as CROSSING_Z, HALF } from './dome.js';
+import { PIER_IN, PIER_OUT, TRANSEPT_END_X } from './transepts.js';
 
 /**
  * 2.5D Diorama Camera Controller (homepage visual language):
  * 1) 'loading'   : look straight down the spiral stairwell while the blueprint draws
  * 2) 'materialize': gold scan wave sweeps down through the stairwell
  * 3) 'autoplay'  : stairwell dive -> vault look-up -> chandelier ignition -> glide to the heroine
- * 4) 'explore'   : interior HD-2D follow camera behind the heroine (or the gallery overview);
- *                  every pose is clamped inside the building
+ * 4) 'explore'   : free third-person camera around the heroine (or an exhibit / the overview):
+ *                  full turn, from steep top-down to looking straight up into the dome, wheel
+ *                  zoom from the wide view into first person. A camera arm keeps it indoors.
  */
 
-// Every camera stays INSIDE the cathedral (no exterior / roof views).
-// Interior box: inside the nave arcade, below the vault springing, and below the organ
-// gallery deck (y 9.2, z 10.8..28.5) whenever the camera trails the heroine.
+// Every camera stays INSIDE the cathedral (no exterior / roof views). This box bounds scripted
+// poses: inside the nave arcade, below the vault springing, and below the organ gallery deck
+// (y 9.2, z 10.8..28.5) in the last beat of the intro. The free camera uses isOpen() instead.
 const INTERIOR = { xMax: 8.4, zMin: -24.0, zMax: 27.6, yMin: 0.9, yMax: 14.8, deckZ: 10.4, deckYMax: 8.7 };
 
 // 全景俯瞰: interior wide shot from the organ gallery front, off-axis so the chandelier
@@ -22,47 +26,96 @@ const OVERVIEW_TARGET = new THREE.Vector3(0.0, 2.0, -14.0);
 const OVERVIEW_FOV = 50;
 const CINEMA_FOV = 42; // follow-camera fov (interior, so wider than the old exterior telephoto)
 
-// HD-2D follow camera, interior: ~27deg three-quarter view from behind and slightly to the
-// side of the heroine (clears the chandelier chains on x = 0), looking north down the nave.
+// Default HD-2D follow view: ~27deg three-quarter view from behind and slightly to the side
+// of the heroine (clears the chandelier chains on x = 0), looking north down the nave.
 const FOLLOW_RADIUS = 14.0;
 const FOLLOW_PHI = 1.10; // ~27deg elevation
 const FOLLOW_THETA = 0.35; // a little to the east of straight behind
-const FOLLOW_PHI_MIN = 0.98;
-const FOLLOW_PHI_MAX = 1.26;
-const FOLLOW_THETA_SPAN = 0.5;
-const FOLLOW_R_MIN = 9.0;
-const FOLLOW_R_MAX = 18.0;
-const FOLLOW_EYE_Y = 1.3;
-const FOLLOW_LEAD_Y = 0.8;
-const FOLLOW_LEAD_Z = 1.5;
-// The heroine starts in the open nave just ahead of the intro's final eye-level spot,
-// so the hand-off glide stays in front of the gallery deck and clear of the stair drum.
-const HEROINE_START_Z = 2.0;
-const HEROINE_START = new THREE.Vector3(0.0, FOLLOW_EYE_Y + FOLLOW_LEAD_Y, HEROINE_START_Z - FOLLOW_LEAD_Z);
+const HEROINE_START_Z = 2.0; // open nave, just ahead of the intro's final eye-level spot
+
+// Free look limits. phi is measured from straight up: past PI / 2 the camera sits below its pivot
+// and looks up.
+const PHI_MIN = 0.45;
+const PHI_MAX = 2.95;
+const RADIUS_MIN = 0.4; // first person
+const RADIUS_MAX = 34.0;
+const STAIR_RADIUS = 4.5; // stay close while she climbs, or the staircase hides her
+const WIDE_FOV = 62; // looking up, or in first person
+const TWEEN_DURATION = 1.15;
+
+/** Pivot of the follow camera. In the wide view it leads the heroine a little (up and ahead), so
+ *  she sits in the lower third of the frame; zoomed in it closes on her eyes. */
+function followPivot(foot, theta, radius, out) {
+  const k = smooth01(1.0, 9.0, radius);
+  out.set(foot.x, foot.y + 1.55 + 0.55 * k, foot.z);
+  for (let lead = 1.5 * k; lead > 0.1; lead -= 0.25) {
+    out.x = foot.x - Math.sin(theta) * lead;
+    out.z = foot.z - Math.cos(theta) * lead;
+    if (isOpen(out)) return out;
+  }
+  out.x = foot.x;
+  out.z = foot.z;
+  return out;
+}
+
+const PIER_ZS = [22, 14.5, -8, -15.5, -22.5];
+function inPier(p) {
+  return p.y < 15.8 && Math.abs(Math.abs(p.x) - 9.2) < 1.1
+    && PIER_ZS.some((z) => Math.hypot(Math.abs(p.x) - 9.2, p.z - z) < 1.1);
+}
+
+/** Is this point in open air inside the cathedral? */
+function isOpen({ x, y, z }) {
+  const ax = Math.abs(x);
+  const across = Math.abs(z - CROSSING_Z);
+  if (ax > PIER_IN && ax < TRANSEPT_END_X - 0.3 && across < HALF - 0.3 && y > 0.25) {
+    // transept, entered between the crossing piers
+    const half = ax < PIER_OUT + 0.2 ? PIER_IN - 0.2 : HALF - 0.3;
+    return across < half && (y < 15.6 || Math.hypot(across, y - 15.6) < half);
+  }
+  if (Math.max(ax, across) < PIER_OUT + 0.2 && Math.min(ax, across) > PIER_IN - 0.2) return false; // crossing pier
+  if (ax > 12.95 || z < -25.2 || z > (y > 9 ? 26.2 : 27.7)) return false; // walls, organ cases
+  if (y < (ax < 5.9 && z < -16.8 ? 1.4 : 0.25)) return false; // floor, dais
+  const overDeck = z > 10.5;
+  if (overDeck && y > 8.4 && y < 9.45
+    && Math.hypot(x - STAIR_CONFIG.centerX, z - STAIR_CONFIG.centerZ) > STAIR_CONFIG.rArcade - 0.3) return false;
+  if (ax > 8.6) return y < 6.6 || (overDeck && y > 9.4 && y < 12.5); // aisles under their vaults
+  return y < 15.6 || Math.hypot(ax, y - 15.6) < 8.2; // nave vault
+}
+
+const _probe = new THREE.Vector3();
+/** How far the camera can back away from `pivot` along `dir`, up to `wanted` metres. */
+function clearArm(pivot, dir, wanted) {
+  const step = 0.1;
+  let arm = 0;
+  // a pivot that glides through a pier or wall: look for the open air behind it first
+  while (arm < wanted && !isOpen(_probe.copy(pivot).addScaledVector(dir, arm))) arm += step;
+  if (arm >= wanted) return 0.3;
+  while (arm < wanted && isOpen(_probe.copy(pivot).addScaledVector(dir, Math.min(wanted, arm + step)))) arm += step;
+  return Math.max(0.3, Math.min(wanted, arm));
+}
+
+const FOLLOW_START = followPivot(new THREE.Vector3(0, 0, HEROINE_START_Z), FOLLOW_THETA, FOLLOW_RADIUS, new THREE.Vector3());
 const FOLLOW_START_POS = new THREE.Vector3().setFromSpherical(
   new THREE.Spherical(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA)
-).add(HEROINE_START);
-
-// Overview orbit limits (around the interior overview target)
-const PHI_MIN = 1.0;
-const PHI_MAX = 1.42;
-const RADIUS_MIN = 12.0;
-const RADIUS_MAX = 34.0;
-const TWEEN_DURATION = 1.15;
+).add(FOLLOW_START);
 
 // Opening sequence (restored from the first-person build, then lifted into the diorama):
 //   dive   : straight down the spiral stairwell to eye level
-//   lookup : tilt up into the stellar vault
+//   lookup : step forward and tilt up into the dome
 //   ignite : chandeliers light near->far, settle facing the veiled painting
 //   rise   : glide back from eye level to the heroine, who now stands where you stood
 const STAIRWELL_POS = new THREE.Vector3(0.0, 15.8, 18.0);
 const SOVEREIGN_POS = new THREE.Vector3(0.0, 1.6, 12.0);
+// The look-up happens a few steps further on, clear of the organ deck and the first chandelier,
+// so the whole dome is in frame.
+const LOOKUP_POS = new THREE.Vector3(0.0, 1.6, 9.3);
 const SOVEREIGN_TARGET = new THREE.Vector3(0.0, 4.75, -20.5);
 const SOVEREIGN_PITCH = Math.atan2(
   SOVEREIGN_TARGET.y - SOVEREIGN_POS.y,
-  Math.abs(SOVEREIGN_TARGET.z - SOVEREIGN_POS.z)
+  Math.abs(SOVEREIGN_TARGET.z - LOOKUP_POS.z)
 );
-// Timings, poses and lighting below are the original first-person intro, verbatim.
+// Timings and lighting below are the original first-person intro, verbatim.
 const T_DIVE = 2.4;
 const T_LOOK = 1.0;
 const T_IGNITE = 2.5;
@@ -73,7 +126,7 @@ const B_IGNITE = (T_DIVE + T_LOOK) / AUTOPLAY_DURATION;
 const B_RISE = (T_DIVE + T_LOOK + T_IGNITE) / AUTOPLAY_DURATION;
 const TOUR_STOPS = [
   { id: 'dive', index: 0, label: '序 · 螺旋阶梯俯冲', tStart: 0 },
-  { id: 'vault', index: 1, label: '仰望 · 星形拱顶', tStart: B_LOOK },
+  { id: 'vault', index: 1, label: '仰望 · 星穹与先哲', tStart: B_LOOK },
   { id: 'ignite', index: 2, label: '点灯 · 未竟之作', tStart: B_IGNITE },
   { id: 'follow', index: -1, label: '导览少女 · 点击地面前往', tStart: B_RISE },
 ];
@@ -107,8 +160,8 @@ export function createCameraController(
   ]);
   // Pull back out of first person, up and behind the heroine into the 2.5D follow view
   const risePosCurve = new THREE.CatmullRomCurve3([
-    SOVEREIGN_POS.clone(),
-    new THREE.Vector3(2.2, 4.6, 12.2),
+    LOOKUP_POS.clone(),
+    new THREE.Vector3(2.2, 4.6, 11.4),
     FOLLOW_START_POS.clone(),
   ], false, 'centripetal', 0.5);
 
@@ -120,39 +173,62 @@ export function createCameraController(
     return current;
   }
 
-  // ---- Explore-mode spherical orbit state ----
+  // ---- Explore-mode orbit state ----
+  // `desired` is what the user asked for, `spherical` eases after it, and `arm` is the length that
+  // actually fits in the room.
   const target = OVERVIEW_TARGET.clone();
   const desiredTarget = OVERVIEW_TARGET.clone();
   const focusPoint = OVERVIEW_TARGET.clone();
-  const spherical = new THREE.Spherical();
-  const desiredSpherical = new THREE.Spherical();
+  const spherical = new THREE.Spherical(FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA);
+  const desiredSpherical = spherical.clone();
+  let arm = FOLLOW_RADIUS;
+  let baseFov = CINEMA_FOV;
 
   let followMode = true;
-  let anchorTheta = FOLLOW_THETA;
-  const followTarget = HEROINE_START.clone();
-  const limits = () => (followMode
-    ? { pMin: FOLLOW_PHI_MIN, pMax: FOLLOW_PHI_MAX, rMin: FOLLOW_R_MIN, rMax: FOLLOW_R_MAX }
-    : { pMin: PHI_MIN, pMax: PHI_MAX, rMin: RADIUS_MIN, rMax: RADIUS_MAX });
+  const heroineFoot = new THREE.Vector3(0, 0, HEROINE_START_Z);
+
   function clampDesired() {
-    const L = limits();
-    desiredSpherical.phi = THREE.MathUtils.clamp(desiredSpherical.phi, L.pMin, L.pMax);
-    desiredSpherical.radius = THREE.MathUtils.clamp(desiredSpherical.radius, L.rMin, L.rMax);
-    // Drag-orbit only sways around the current view's own angle, so it can never swing
-    // round to the far end of the nave or behind exhibits.
-    const anchor = followMode ? FOLLOW_THETA : anchorTheta;
-    let d = desiredSpherical.theta - anchor;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    desiredSpherical.theta = anchor + THREE.MathUtils.clamp(d, -FOLLOW_THETA_SPAN, FOLLOW_THETA_SPAN);
+    desiredSpherical.phi = THREE.MathUtils.clamp(desiredSpherical.phi, PHI_MIN, PHI_MAX);
+    desiredSpherical.radius = THREE.MathUtils.clamp(desiredSpherical.radius, RADIUS_MIN, RADIUS_MAX);
   }
 
-  function syncSphericalFromPos(posVec, tgtVec) {
-    const offset = _pos.copy(posVec).sub(tgtVec);
-    spherical.setFromVector3(offset);
-    desiredSpherical.copy(spherical);
-    clampDesired();
-    spherical.copy(desiredSpherical);
+  // Read the current orbit back from the camera, on the turn nearest to the desired angle
+  function syncSphericalFromCamera() {
+    spherical.setFromVector3(_pos.copy(camera.position).sub(target));
+    const turns = Math.round((desiredSpherical.theta - spherical.theta) / (Math.PI * 2));
+    spherical.theta += turns * Math.PI * 2;
+    arm = spherical.radius;
   }
-  syncSphericalFromPos(OVERVIEW_POS, OVERVIEW_TARGET);
+
+  // 0 in the miniature wide views, 1 when looking up or in first person
+  function wideness() {
+    return Math.max(smooth01(1.5, 2.3, spherical.phi), 1 - smooth01(1.5, 5.0, spherical.radius));
+  }
+
+  function placeFreeCamera(dt) {
+    _dir.setFromSpherical(spherical).normalize();
+    let wanted = spherical.radius;
+    if (followMode && heroineFoot.y > 0.05
+      && Math.hypot(heroineFoot.x - STAIR_CONFIG.centerX, heroineFoot.z - STAIR_CONFIG.centerZ) < STAIR_CONFIG.rArcade) {
+      wanted = Math.min(wanted, STAIR_RADIUS);
+    }
+    const room = clearArm(target, _dir, spherical.radius);
+    // Soft limits, eased in: with the subject out in the nave, stay on this side of the arcade,
+    // and never rest inside a pier.
+    let fits = Math.min(room, wanted);
+    if (Math.abs(target.x) < 5.8) {
+      const toArcade = (INTERIOR.xMax - target.x * Math.sign(_dir.x)) / Math.max(1e-3, Math.abs(_dir.x));
+      const throughCrossing = Math.abs(target.z + _dir.z * toArcade - CROSSING_Z) < PIER_IN;
+      if (!throughCrossing) fits = Math.min(fits, toArcade);
+    }
+    while (fits > 0.5 && inPier(_probe.copy(target).addScaledVector(_dir, fits))) fits -= 0.2;
+    // walls and floors are hard: shorten at once
+    arm = Math.min(room, arm + (fits - arm) * Math.min(1, dt * (fits < arm ? 9 : 5)));
+    camera.position.copy(target).addScaledVector(_dir, arm);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(target);
+    focusPoint.copy(target);
+  }
 
   let tweenActive = false;
   let tweenElapsed = 0;
@@ -161,9 +237,17 @@ export function createCameraController(
   const tweenStartTarget = new THREE.Vector3();
   const tweenEndTarget = new THREE.Vector3();
 
-  // Near-plane cutaway: in the follow view, clip whatever sits right in front of the lens
-  // (south gable tracery, rose window) so it never buries the heroine.
-  const FOLLOW_NEAR_K = 0.35;
+  // Glide from the current view to the desired orbit around `nextTarget`
+  function startTween(nextTarget) {
+    tweenStartPos.copy(camera.position);
+    tweenStartTarget.copy(focusPoint);
+    tweenEndTarget.copy(nextTarget);
+    _dir.setFromSpherical(desiredSpherical).normalize();
+    tweenEndPos.copy(nextTarget).addScaledVector(_dir, clearArm(nextTarget, _dir, desiredSpherical.radius));
+    tweenElapsed = 0;
+    tweenActive = true;
+  }
+
   function setCameraNear(next) {
     if (Math.abs(camera.near - next) > 0.05) {
       camera.near = next;
@@ -257,7 +341,8 @@ export function createCameraController(
       tiltShift = 0;
     } else if (sec < T_DIVE + T_LOOK) {
       const u = (sec - T_DIVE) / T_LOOK;
-      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(0.02, 1.10, smooth01(0, 1, u)));
+      _pos.lerpVectors(SOVEREIGN_POS, LOOKUP_POS, smooth01(0, 1, u));
+      lookPitch(_pos, THREE.MathUtils.lerp(0.02, 1.10, smooth01(0, 1, u)));
       setCameraFov(THREE.MathUtils.lerp(50, 58, smooth01(0, 1, u)));
       setCameraNear(0.1);
       lights = DARK(THREE.MathUtils.lerp(0.55, 0.15, smooth01(0, 0.30, u)));
@@ -265,7 +350,7 @@ export function createCameraController(
     } else if (sec < T_DIVE + T_LOOK + T_IGNITE) {
       const t = sec - T_DIVE - T_LOOK;
       const settle = smooth01(0.5, T_IGNITE, t);
-      lookPitch(SOVEREIGN_POS, THREE.MathUtils.lerp(1.10, SOVEREIGN_PITCH, settle));
+      lookPitch(LOOKUP_POS, THREE.MathUtils.lerp(1.10, SOVEREIGN_PITCH, settle));
       setCameraFov(THREE.MathUtils.lerp(58, 48, settle));
       setCameraNear(0.1);
       let pulse = 0;
@@ -286,7 +371,7 @@ export function createCameraController(
       const u = Math.min(1, (sec - T_DIVE - T_LOOK - T_IGNITE) / T_RISE);
       const e = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
       risePosCurve.getPoint(e, _pos);
-      _look.lerpVectors(SOVEREIGN_TARGET, HEROINE_START, smooth01(0.0, 0.8, e));
+      _look.lerpVectors(SOVEREIGN_TARGET, FOLLOW_START, smooth01(0.0, 0.8, e));
       camera.position.copy(_pos);
       camera.up.set(0, 1, 0);
       camera.lookAt(_look);
@@ -345,7 +430,7 @@ export function createCameraController(
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (lastPinchDist !== null) {
         const delta = lastPinchDist - dist;
-        desiredSpherical.radius += delta * 0.09;
+        desiredSpherical.radius *= Math.exp(delta * 0.007);
         clampDesired();
       }
       lastPinchDist = dist;
@@ -360,6 +445,7 @@ export function createCameraController(
       movedDistance += Math.hypot(dx, dy);
       if (Math.abs(dx) + Math.abs(dy) > 1.5) tweenActive = false;
       desiredSpherical.theta -= dx * 0.0052;
+      // dragging up lowers the camera and tilts it up, all the way into the dome
       desiredSpherical.phi -= dy * 0.0045;
       clampDesired();
     }
@@ -461,105 +547,71 @@ export function createCameraController(
     onMaterializeStep?.({ m: 1, scanY: -2.0 });
   }
 
+  // First drag during the tour: hand over from wherever the camera is
   function interruptTourToExplore() {
     if (stage !== 'autoplay') return;
-    const forward = _dir.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    const fallbackTarget = _look.copy(camera.position).addScaledVector(forward, 22);
-    fallbackTarget.y = THREE.MathUtils.clamp(fallbackTarget.y, 1.2, 16.0);
-
-    stage = 'explore';
-    tourPaused = false;
-    tweenActive = false;
-    setCameraFov(CINEMA_FOV);
-    target.copy(fallbackTarget);
-    desiredTarget.copy(fallbackTarget);
-    syncSphericalFromPos(camera.position, fallbackTarget);
-    onStageChange?.('explore');
+    enterExplore(camera.position.y > 8); // no glide out of the stairwell: it would cross the deck
   }
 
   // Default explore view: the HD-2D camera trailing the heroine
   function enterExplore(snap = false) {
     stage = 'explore';
     tourPaused = false;
-    setCameraFov(CINEMA_FOV);
+    followMode = false;
     enterFollow({ snap, resetAngle: true });
     onStageChange?.('explore');
   }
 
-  function enterFollow({ snap = false, resetAngle = false, radius = null } = {}) {
-    const wasFollowing = followMode;
+  function enterFollow({ snap = false, resetAngle = false } = {}) {
+    if (followMode && !snap) return;
     followMode = true;
-    if (resetAngle || !wasFollowing) {
-      desiredSpherical.set(radius ?? FOLLOW_RADIUS, FOLLOW_PHI, FOLLOW_THETA);
-    } else if (radius !== null) {
-      desiredSpherical.radius = radius;
-    }
-    clampDesired();
-    if (snap) {
-      tweenActive = false;
-      spherical.copy(desiredSpherical);
-      target.copy(followTarget);
-      desiredTarget.copy(followTarget);
-      focusPoint.copy(followTarget);
-      camera.position.copy(target).add(_pos.setFromSpherical(spherical));
-      clampInterior(camera.position, true);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(target);
-      setCameraNear(0.2);
-    } else if (!wasFollowing) {
-      // glide from wherever we are (overview, exhibit) down into the follow pose
-      const endPos = new THREE.Vector3().setFromSpherical(desiredSpherical).add(followTarget);
-      focusPose(endPos.toArray(), followTarget.toArray(), false, CINEMA_FOV);
-      followMode = true;
-    }
+    baseFov = CINEMA_FOV;
+    // coming back from an exhibit or the overview keeps the direction the user was facing
+    desiredSpherical.set(FOLLOW_RADIUS, FOLLOW_PHI, resetAngle ? FOLLOW_THETA : desiredSpherical.theta);
+    followPivot(heroineFoot, desiredSpherical.theta, desiredSpherical.radius, desiredTarget);
+    if (snap) snapToDesired();
+    else startTween(desiredTarget);
+  }
+
+  function snapToDesired() {
+    tweenActive = false;
+    spherical.copy(desiredSpherical);
+    target.copy(desiredTarget);
+    arm = spherical.radius;
+    placeFreeCamera(1);
+    setCameraFov(THREE.MathUtils.lerp(baseFov, WIDE_FOV, wideness()));
+    setCameraNear(0.2);
   }
 
   function enterOverview() {
     focusPose(OVERVIEW_POS.toArray(), OVERVIEW_TARGET.toArray(), false, OVERVIEW_FOV);
   }
 
-  // Aim a little ahead of the heroine (toward the painting) so she sits in the lower
-  // third of the frame with the nave opening up in front of her.
   function setFollowTarget(x, y, z) {
-    followTarget.set(x, y + FOLLOW_EYE_Y + FOLLOW_LEAD_Y, z - FOLLOW_LEAD_Z);
+    heroineFoot.set(x, y, z);
   }
 
   function focusPose(camPosArr, camTargetArr, snap = false, fov = CINEMA_FOV) {
-    followMode = false;
     if (stage !== 'explore') {
       stage = 'explore';
       tourPaused = false;
-      tweenActive = false;
       onStageChange?.('explore');
     }
-    setCameraFov(fov);
-    const nextPos = new THREE.Vector3(camPosArr[0], camPosArr[1], camPosArr[2]);
-    const nextTgt = new THREE.Vector3(camTargetArr[0], camTargetArr[1], camTargetArr[2]);
-    anchorTheta = Math.atan2(nextPos.x - nextTgt.x, nextPos.z - nextTgt.z);
-
-    if (snap) {
-      tweenActive = false;
-      target.copy(nextTgt);
-      desiredTarget.copy(nextTgt);
-      focusPoint.copy(nextTgt);
-      camera.position.copy(clampInterior(nextPos, false));
-      syncSphericalFromPos(camera.position, nextTgt);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(target);
-      return;
-    }
-
-    tweenStartPos.copy(camera.position);
-    tweenStartTarget.copy(target);
-    tweenEndPos.copy(nextPos);
-    tweenEndTarget.copy(nextTgt);
-    tweenElapsed = 0;
-    tweenActive = true;
+    followMode = false;
+    baseFov = fov;
+    desiredTarget.fromArray(camTargetArr);
+    _pos.fromArray(camPosArr);
+    clampInterior(_pos, false);
+    desiredSpherical.setFromVector3(_pos.sub(desiredTarget));
+    clampDesired();
+    if (snap) snapToDesired();
+    else startTween(desiredTarget);
   }
 
   function zoomBy(deltaY) {
     if (stage !== 'explore') return;
-    desiredSpherical.radius += deltaY * 0.030;
+    // proportional steps: coarse in the wide view, fine near the heroine
+    desiredSpherical.radius *= Math.exp(THREE.MathUtils.clamp(deltaY, -240, 240) * 0.0014);
     clampDesired();
     tweenActive = false;
   }
@@ -579,8 +631,6 @@ export function createCameraController(
       fov: +camera.fov.toFixed(2),
     };
   }
-
-  const _offset = new THREE.Vector3();
 
   function update(dt) {
     if (stage === 'loading') return;
@@ -608,41 +658,33 @@ export function createCameraController(
       return;
     }
 
+    setCameraNear(0.2);
+    const damping = Math.min(1, dt * 7.5);
     if (tweenActive) {
       tweenElapsed += dt;
       const raw = Math.min(1, tweenElapsed / TWEEN_DURATION);
       const e = raw * raw * raw * (raw * (raw * 6.0 - 15.0) + 10.0);
       camera.position.lerpVectors(tweenStartPos, tweenEndPos, e);
-      camera.position.y += Math.sin(e * Math.PI) * 0.6;
-      clampInterior(camera.position, followMode);
       target.lerpVectors(tweenStartTarget, tweenEndTarget, e);
-      desiredTarget.copy(target);
       focusPoint.copy(target);
-      syncSphericalFromPos(camera.position, target);
       camera.up.set(0, 1, 0);
       camera.lookAt(target);
-      setCameraNear(0.2);
+      // keep the orbit in step, so a drag can take over halfway
+      syncSphericalFromCamera();
       if (raw >= 1) {
         tweenActive = false;
-        if (followMode) clampDesired();
+        spherical.copy(desiredSpherical);
       }
-      return;
+    } else {
+      spherical.theta += (desiredSpherical.theta - spherical.theta) * damping;
+      spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
+      spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
+      if (followMode) followPivot(heroineFoot, spherical.theta, spherical.radius, desiredTarget);
+      target.lerp(desiredTarget, damping);
+      placeFreeCamera(dt);
     }
-
-    if (followMode) desiredTarget.copy(followTarget);
-    const damping = Math.min(1, dt * 7.5);
-    spherical.theta += (desiredSpherical.theta - spherical.theta) * damping;
-    spherical.phi += (desiredSpherical.phi - spherical.phi) * damping;
-    spherical.radius += (desiredSpherical.radius - spherical.radius) * damping;
-    target.lerp(desiredTarget, damping);
-    focusPoint.copy(target);
-
-    setCameraNear(0.2);
-    _offset.setFromSpherical(spherical);
-    camera.position.copy(target).add(_offset);
-    clampInterior(camera.position, followMode);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(target);
+    const fov = THREE.MathUtils.lerp(baseFov, WIDE_FOV, tweenActive ? 0 : wideness());
+    setCameraFov(camera.fov + (fov - camera.fov) * damping);
   }
 
   function getFocusTarget(out) {
@@ -672,6 +714,7 @@ export function createCameraController(
     enterOverview,
     setFollowTarget,
     isFollowing: () => followMode && stage === 'explore',
+    getWideness: () => (tweenActive ? 0 : wideness()),
     focusPose,
     zoomBy,
     getTourStops: () => TOUR_STOPS.map(({ id, index, label, tStart }) => ({ id, index, label, tStart })),

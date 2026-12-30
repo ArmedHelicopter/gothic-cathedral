@@ -126,7 +126,7 @@ html_out = f"""<!doctype html>
         </div>
       </aside>
 
-      <div class="controls-hint">拖拽环绕视角 · 滚轮缩放 · 点击地面让导览少女走过去 · 点击展台看特写</div>
+      <div class="controls-hint">拖拽 360° 环视，往上拖可仰望穹顶 · 滚轮一路拉近到第一人称 · WASD 或点击地面走动 · 点击展台看特写</div>
       <nav id="exhibit-dock" class="exhibit-dock" aria-label="展品快速导航"></nav>
     </div>
 

@@ -11,18 +11,21 @@ html_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'index
 file_url = f'file:///{html_path}?intro=0'
 
 # Diorama acceptance shots: overview, tour stop 中殿, pedestal close-up,
-# organ gallery, veiled painting. All telephoto oblique poses.
+# organ gallery, veiled painting, dome. Every camera pose must lie inside the cathedral:
+# camera.js clamps anything outside to the interior box, which puts it against a wall.
 shots = [
     # 1) Overview of the cut-open dollhouse
     ('01_diorama_overview.png', 'overview', None, True),
-    # 2) Nave pedestal row seen over the dollhouse cut
-    ('02_tour_nave_stop.png', 'camera', ([3.5, 27.0, 18.0], [-5.6, 1.4, 0.5], 24), True),
+    # 2) Nave pedestal row from in front of the organ gallery
+    ('02_tour_nave_stop.png', 'camera', ([6.0, 9.5, 9.8], [-3.6, 1.4, -5.0], 46), True),
     # 3) Pedestal close-up with heroine standing beside it
     ('03_pedestal_closeup.png', 'exhibit', 'magpie', False),
-    # 4) Organ gallery from the high oblique overview side
-    ('04_organ_gallery.png', 'camera', ([0.0, 17.5, 40.5], [0.0, 11.5, 27.0], 24), True),
+    # 4) Organ gallery across the nave
+    ('04_organ_gallery.png', 'camera', ([3.2, 13.6, 2.0], [0.0, 13.2, 27.0], 40), True),
     # 5) Veiled painting gold beam
     ('05_veiled_painting.png', 'exhibit', 'unfinished-opus', False),
+    # 6) Philosophers' dome at the look-up beat of the intro
+    ('06_philosophers_dome.png', 'tour', 0.425, True),
 ]
 
 console_errors = []

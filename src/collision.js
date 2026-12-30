@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { PEDESTAL_COL_X } from './pedestals.js';
 import { PROJECTS } from './data.js';
 import { STAIR_CONFIG } from './spiralStaircase.js';
+import { CZ as CROSSING_Z, HALF } from './dome.js';
+import { PIER_IN, PIER_OUT, TRANSEPT_END_X } from './transepts.js';
 
 /**
  * Airtight 100% Enclosed Interior Collider:
  * - Strictly confines all walking, look rotation near walls, and camera lerps inside:
- *   X in [-12.82, +12.82], Z in [-25.05, +27.55], Y under gothic vault roof
+ *   X in [-12.82, +12.82], Z in [-25.05, +27.55], Y under gothic vault roof, plus the transepts
  * - Resolves collisions cleanly against clustered piers, pedestals, sovereign dais,
  *   8 spiral staircase columns, helical handrail annulus, & 2nd-floor mezzanine balustrades
  * - Seamless continuous height climbing up the 56-step spiral staircase <-> 2nd-floor Mezzanine
@@ -21,13 +23,14 @@ export function createInteriorCollider() {
   const thetaEnd = thetaStart + thetaSpan;
 
   const groundCircles = [];
-  // 14 Nave Clustered Piers
-  const bayZs = [22.0, 14.5, 7.0, -0.5, -8.0, -15.5, -22.5];
+  // Nave Clustered Piers
+  const bayZs = [22.0, 14.5, -8.0, -15.5, -22.5];
   for (const side of [-1, 1]) {
     for (const bz of bayZs) {
       groundCircles.push({ x: side * 9.2, z: bz, r: 0.92 + R_PLAYER });
     }
   }
+  const pierCount = groundCircles.length;
   // Project pedestals
   for (const p of PROJECTS) {
     const sign = p.side === 'left' ? -1 : 1;
@@ -81,6 +84,32 @@ export function createInteriorCollider() {
     }
   }
 
+  function pushOutCrossingPiers(pos) {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const xs = [sx * PIER_IN, sx * PIER_OUT];
+        const zs = [CROSSING_Z + sz * PIER_IN, CROSSING_Z + sz * PIER_OUT];
+        pushOutBox(pos, Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
+      }
+    }
+  }
+
+  // Nave with aisles, or transept: outside both, go back the shorter way
+  function clampToPlan(pos, zone) {
+    pos.z = THREE.MathUtils.clamp(pos.z, Z_MIN, Z_MAX);
+    const side = Math.sign(pos.x);
+    const past = Math.abs(pos.x) - WALL_HALF_X;
+    if (past <= 0) return;
+    const reach = HALF - R_PLAYER;
+    const dz = pos.z - CROSSING_Z;
+    if (zone === 'ground' && Math.abs(dz) - reach < past) {
+      pos.z = CROSSING_Z + THREE.MathUtils.clamp(dz, -reach, reach);
+      pos.x = side * Math.min(Math.abs(pos.x), TRANSEPT_END_X - R_PLAYER);
+    } else {
+      pos.x = side * WALL_HALF_X;
+    }
+  }
+
   function normalizeAngle2Pi(a) {
     let v = a % (Math.PI * 2);
     if (v < 0) v += Math.PI * 2;
@@ -96,8 +125,7 @@ export function createInteriorCollider() {
 
   function resolvePosition(pos, state) {
     // Hard outer sanctuary envelope
-    pos.x = THREE.MathUtils.clamp(pos.x, -WALL_HALF_X, WALL_HALF_X);
-    pos.z = THREE.MathUtils.clamp(pos.z, Z_MIN, Z_MAX);
+    clampToPlan(pos, state.zone);
 
     const dx = pos.x - CX;
     const dz = pos.z - CZ;
@@ -112,6 +140,8 @@ export function createInteriorCollider() {
         const c = groundCircles[i];
         pushOutCircle(pos, c.x, c.z, c.r);
       }
+
+      pushOutCrossingPiers(pos);
 
       // Sovereign Dais & Masterpiece exclusion (stops cleanly on front approach apron)
       if (pos.z < -16.85 + R_PLAYER && Math.abs(pos.x) < 6.0) {
@@ -168,19 +198,18 @@ export function createInteriorCollider() {
       state.footY = mezzY;
 
       // Upper piers at X = ±9.2
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < pierCount; i++) {
         const c = groundCircles[i];
         pushOutCircle(pos, c.x, c.z, c.r);
       }
 
       // Organ gallery front parapet; no floating side walkways remain.
-      pos.z = Math.max(pos.z, 11.65);
+      pos.z = Math.max(pos.z, Math.abs(pos.x) > PIER_OUT ? CROSSING_Z + PIER_OUT + R_PLAYER : 11.65);
+      pushOutCrossingPiers(pos);
 
-      // Organ console + flanking columns block the central opening ahead of the rose window.
-      pushOutBox(pos, -3.72, 3.72, 26.45, 27.55);
-      // Pipe towers on either side.
-      pushOutBox(pos, 4.2, 8.6, 26.35, 27.55);
-      pushOutBox(pos, -8.6, -4.2, 26.35, 27.55);
+      // The organ case fills the south wall; console and bench stand out in front of it.
+      pushOutBox(pos, -8.0, 8.0, 26.15, 27.55);
+      pushOutCircle(pos, 0, 26.0, 1.4); // round, so she slides past the bench
 
       // Circular stairwell balustrade at radius rArcade except open top exit gate around thetaEnd
       const curDx = pos.x - CX;
@@ -200,8 +229,7 @@ export function createInteriorCollider() {
     }
 
     // Final vertical & outer wall clamp guarantee
-    pos.x = THREE.MathUtils.clamp(pos.x, -WALL_HALF_X, WALL_HALF_X);
-    pos.z = THREE.MathUtils.clamp(pos.z, Z_MIN, Z_MAX);
+    clampToPlan(pos, state.zone);
     const maxEyeY = vaultCeilingY(pos.x) - 0.75;
     pos.y = Math.min(pos.y, maxEyeY);
     return pos;

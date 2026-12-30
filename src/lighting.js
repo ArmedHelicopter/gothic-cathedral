@@ -111,12 +111,12 @@ export function createLightingComponent(scene, renderer, mats) {
 
   function buildLightsAndRays() {
     keyLight = new THREE.DirectionalLight('#C2CDDF', 1.6);
-    keyLight.position.set(24, 18.5, 4.5);
+    keyLight.position.set(38, 26.5, 7.75); // beyond the east transept, so its windows cast light pools
     keyLight.target.position.set(-4, 2.5, -2);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 76;
+    keyLight.shadow.camera.far = 96;
     keyLight.shadow.camera.left = -32;
     keyLight.shadow.camera.right = 32;
     keyLight.shadow.camera.top = 28;
@@ -152,6 +152,7 @@ export function createLightingComponent(scene, renderer, mats) {
       [0, 8.35, -4.25],
       [0, 8.35, -11.75],
     ];
+    chandelierPositions.push([-18.5, 8.35, 3.25], [18.5, 8.35, 3.25]); // transepts
     chandelierPositions.forEach((position) => {
       const light = new THREE.PointLight('#FFC98A', 62, 14, 2);
       light.position.set(...position);
@@ -243,12 +244,19 @@ export function createLightingComponent(scene, renderer, mats) {
       `,
     });
     for (const side of [-1, 1]) {
-      for (const z of [18.25, 10.75, 3.25, -4.25, -11.75, -19.0]) {
+      for (const z of [18.25, -11.75, -19.0]) {
         addBeam(
           new THREE.Vector3(side * 13.0, 14.15, z),
           new THREE.Vector3(side * 1.3, 0.55, z - 2.2),
           2.25
         );
+      }
+    }
+
+    // and from the high windows in the transept end walls
+    for (const side of [-1, 1]) {
+      for (const z of [8.15, 3.25, -1.65]) {
+        addBeam(new THREE.Vector3(side * 25.6, 17.0, z), new THREE.Vector3(side * 7.0, 0.55, z - 1.5), 2.6);
       }
     }
 
@@ -281,7 +289,7 @@ export function createLightingComponent(scene, renderer, mats) {
     paintingSpot.intensity = paintingSpot.userData.baseIntensity * materializeProgress * state.painting;
     paintingFill.intensity = paintingFill.userData.baseIntensity * materializeProgress * state.painting;
     chandelierLights.forEach((light, index) => {
-      light.intensity = light.userData.baseIntensity * materializeProgress * (state.lamps[index] ?? 0);
+      light.intensity = light.userData.baseIntensity * materializeProgress * (state.lamps[index] ?? state.corona);
     });
     if (paintingCone) paintingCone.material.uniforms.uOpacity.value = 0.11 * state.painting;
     if (beamMat) beamMat.uniforms.uOpacity.value = 0.13 * state.ambient;

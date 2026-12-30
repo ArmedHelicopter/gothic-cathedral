@@ -170,8 +170,13 @@ export function createFoundationComponent(mats) {
   const MEZZ_Y = STAIR_CONFIG.mezzY;
   const SLAB_THICK = 0.52;
   const mezzShape = new THREE.Shape();
-  mezzShape.moveTo(-13.6, 10.8);
-  mezzShape.lineTo(13.6, 10.8);
+  // the front runs between the crossing piers; the side strips start behind the transept walls
+  mezzShape.moveTo(-13.6, 12.6);
+  mezzShape.lineTo(-9.6, 12.6);
+  mezzShape.lineTo(-9.6, 10.8);
+  mezzShape.lineTo(9.6, 10.8);
+  mezzShape.lineTo(9.6, 12.6);
+  mezzShape.lineTo(13.6, 12.6);
   mezzShape.lineTo(13.6, 28.5);
   mezzShape.lineTo(-13.6, 28.5);
   mezzShape.closePath();
@@ -223,6 +228,10 @@ export function createFoundationComponent(mats) {
     const geo = new THREE.BoxGeometry(post % 4 === 0 ? 0.16 : 0.09, 0.92, 0.20);
     xform(geo, [-9.6 + post * 1.2, MEZZ_Y + 0.52, 10.90]);
     mezzWhiteGeos.push(geo);
+  }
+  // short parapets closing the corners between the front rail and the crossing piers
+  for (const x of [-9.5, 9.5]) {
+    mezzWhiteGeos.push(xform(new THREE.BoxGeometry(0.2, 1.0, 0.9), [x, MEZZ_Y + 0.5, 11.3]));
   }
   const mezzWhiteGeo = mergeClean(mezzWhiteGeos);
   const mezzGoldGeo = mergeClean(mezzGoldGeos);
