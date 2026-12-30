@@ -29,12 +29,13 @@ const MEDALLION_FOOT = 0.44; // angle above the springing of the small arch meda
 const UP = new THREE.Vector3(0, 1, 0);
 
 // The four arches. `out` points away from the dome centre. `figures` stand at the left and right
-// foot of the arch as seen from inside. The inscriptions are quoted from the original texts.
+// foot of the arch as seen from inside. The inscriptions are checked against the original texts:
+// Kant AA V 161, Zarathustra Vorrede 5, Metaphysics 980a21, Theses on Feuerbach 11.
 const ARCHES = [
   { out: [0, 0, -1], figures: ['socrates', 'heraclitus'], text: 'DER BESTIRNTE HIMMEL ÜBER MIR UND DAS MORALISCHE GESETZ IN MIR' }, // Kant
   { out: [1, 0, 0], figures: ['nietzsche', 'schopenhauer'], text: 'MAN MUSS NOCH CHAOS IN SICH HABEN, UM EINEN TANZENDEN STERN GEBÄREN ZU KÖNNEN' }, // Nietzsche
   { out: [0, 0, 1], figures: ['fichte', 'schelling'], text: 'ΠΑΝΤΕΣ ΑΝΘΡΩΠΟΙ ΤΟΥ ΕΙΔΕΝΑΙ ΟΡΕΓΟΝΤΑΙ ΦΥΣΕΙ' }, // Aristotle
-  { out: [-1, 0, 0], figures: ['marx', 'engels'], text: 'DIE PHILOSOPHEN HABEN DIE WELT NUR VERSCHIEDEN INTERPRETIERT; ES KÖMMT DRAUF AN, SIE ZU VERÄNDERN' }, // Marx
+  { out: [-1, 0, 0], figures: ['marx', 'engels'], text: 'DIE PHILOSOPHEN HABEN DIE WELT NUR VERSCHIEDEN INTERPRETIRT, ES KÖMMT DRAUF AN SIE ZU VERÄNDERN' }, // Marx, 1845 manuscript spelling
 ];
 const PENDENTIVES = [
   { x: -1, z: -1, figure: 'plato' },
